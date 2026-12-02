@@ -367,7 +367,7 @@ int passEventCuts(Long64_t entry)
         qHitFraction[idet - 9] += thit.qpeak / readGains->sipmPeakGain[idet];
     }
   }
-  hOverlapEvent->Fill(triggerSum);
+  // hOverlapEvent->Fill(triggerSum);
   hGammaPeak->Fill(triggerSum);
 
   /// go back to ADC sum
