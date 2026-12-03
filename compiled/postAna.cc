@@ -345,7 +345,7 @@ int passEventCuts(Long64_t entry)
 
   bool multCut = false;
   // finally a SPE mult cut on not trigger SIPM
-  double trigSum = 0;
+  double trigHitSum = 0;
   double qHitFraction[3] = {0, 0, 0};
   for (unsigned idet = 0; idet < CHANNELS; ++idet)
   {
@@ -355,7 +355,7 @@ int passEventCuts(Long64_t entry)
       TDetHit thit = detList[idet]->hits[ihit];
       hMulti[idet]->Fill(thit.qpeak / readGains->sipmPeakGain[idet]);
       if (idet == 9 || idet == 10 || idet == 11)
-        trigSum += thit.qpeak / readGains->sipmPeakGain[idet];
+        trigHitSum += thit.qpeak / readGains->sipmPeakGain[idet];
       // cut on 1.5 SPE for filling light curve should I remove entire event?
       if (idet < 9 && thit.qpeak / readGains->sipmPeakGain[idet] > 1.5)
         multCut = true;
@@ -368,7 +368,7 @@ int passEventCuts(Long64_t entry)
     }
   }
   // hOverlapEvent->Fill(triggerSum);
-  hGammaPeak->Fill(triggerSum);
+  hGammaPeak->Fill(trigHitSum);
 
   /// go back to ADC sum
   if (triggerSum > overlapEventCut)
