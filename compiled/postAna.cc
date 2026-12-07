@@ -672,7 +672,7 @@ void loop()
   for (Long64_t entry = 0; entry < maxEntry; ++entry)
   {
     RunTree->LoadTree(entry);                   // Loads the correct tree/file for entry i
-    Int_t fileIndex = RunTree->GetTreeNumber(); // Returns the file number (0, 1, 2...) }
+    Int_t fileIndex = RunTree->GetTreeNumber(); // Returns the file number (0, 1, 2...)
 
     ++hitCountNev;
 
@@ -803,7 +803,7 @@ void loop()
         int theHitTime = thit.firstBin + trigTimeByEvent[entry] - nominalTrigger;
         hTheHitTime->Fill(theHitTime);
         // printf("line784 entry %lld fileIndex %i trigTimeByFile %.0f maxBin %i theHitTime %i \n", entry, fileIndex, trigTimeByFileEvent[fileIndex][int(entry)], theMaximumBin, theHitTime);
-        ntHitStart->Fill(entry, idet, thit.startTime, theHitTime);
+        ntHitStart->Fill(entry, idet, thit.startTime, theHitTime, thit.qpeak, thit.qsum);
         // int theHitTime = thit.firstBin;
         // if (thit.firstBin < nominalTrigger && idet == 9)
         //  printf("line 729 event %lld det %i hit %i firstBin %i theMaximumBin %i theHitTime %i\n", entry, idet, ihit, thit.firstBin, theMaximumBin, theHitTime);
@@ -961,7 +961,7 @@ void post(TString tag)
   }
   fout->cd();
   // trigger info ntuple
-  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime:hitTime");
+  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime:hitTime:qpeak:qsum");
   ntHitCount = new TNtuple("ntHitCount", "hit count", "file:nev:chan:early:late");
 
   // ntTrig->Fill(double(entry), pmtTotSum, totSum13, triggerSum, qHitFraction[0] + qHitFraction[1] + qHitFraction[2], double(passBit));
