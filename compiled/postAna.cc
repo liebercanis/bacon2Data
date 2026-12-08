@@ -365,6 +365,11 @@ int passEventCuts(Long64_t entry)
         qHitFraction[idet - 9] += thit.qpeak / readGains->sipmPeakGain[idet];
       if (idet == 11)
         qHitFraction[idet - 9] += thit.qpeak / readGains->sipmPeakGain[idet];
+
+      // fill histos for each hit move to hear because light is light
+      hQPeak[idet]->Fill(thit.qpeak);
+      hQSum[idet]->Fill(thit.qsum);
+      ntHitStart->Fill(entry, idet, thit.startTime, thit.qpeak, thit.qsum);
     }
   }
   // hOverlapEvent->Fill(triggerSum);
@@ -803,7 +808,6 @@ void loop()
         int theHitTime = thit.firstBin + trigTimeByEvent[entry] - nominalTrigger;
         hTheHitTime->Fill(theHitTime);
         // printf("line784 entry %lld fileIndex %i trigTimeByFile %.0f maxBin %i theHitTime %i \n", entry, fileIndex, trigTimeByFileEvent[fileIndex][int(entry)], theMaximumBin, theHitTime);
-        ntHitStart->Fill(entry, idet, thit.startTime, theHitTime, thit.qpeak, thit.qsum);
         // int theHitTime = thit.firstBin;
         // if (thit.firstBin < nominalTrigger && idet == 9)
         //  printf("line 729 event %lld det %i hit %i firstBin %i theMaximumBin %i theHitTime %i\n", entry, idet, ihit, thit.firstBin, theMaximumBin, theHitTime);
@@ -823,8 +827,7 @@ void loop()
         // for ledData only look after 6000
         if (isLedRun && thit.firstBin < 6000)
           continue;
-        hQPeak[idet]->Fill(thit.qpeak);
-        hQSum[idet]->Fill(thit.qsum);
+
         // want to subtract off noise hits from preSum
         // if (idet > 8 && idet < 12)
         //  printf("... idet %i scale %f qsum %f eventTriggerHitQsum %f \n", idet, scale[idet], thit.qsum, eventTriggerHitQsum);
@@ -961,7 +964,7 @@ void post(TString tag)
   }
   fout->cd();
   // trigger info ntuple
-  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime:hitTime:qpeak:qsum");
+  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime::qpeak:qsum");
   ntHitCount = new TNtuple("ntHitCount", "hit count", "file:nev:chan:early:late");
 
   // ntTrig->Fill(double(entry), pmtTotSum, totSum13, triggerSum, qHitFraction[0] + qHitFraction[1] + qHitFraction[2], double(passBit));
