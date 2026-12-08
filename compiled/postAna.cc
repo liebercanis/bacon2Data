@@ -964,7 +964,7 @@ void post(TString tag)
   }
   fout->cd();
   // trigger info ntuple
-  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime::qpeak:qsum");
+  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime:qpeak:qsum");
   ntHitCount = new TNtuple("ntHitCount", "hit count", "file:nev:chan:early:late");
 
   // ntTrig->Fill(double(entry), pmtTotSum, totSum13, triggerSum, qHitFraction[0] + qHitFraction[1] + qHitFraction[2], double(passBit));
