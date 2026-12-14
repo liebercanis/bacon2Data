@@ -372,7 +372,7 @@ int passEventCuts(Long64_t entry)
       // if (idet < 13)
       //   printf("line 411 event %lld  det %i hit %i startTime %f gain %f qpeak %f qsum %f \n", entry, idet, ihit, thit.startTime, readGains->sipmPeakGain[idet], thit.qpeak, thit.qsum);
       if (idet < 13) // Assuming you want to fill this histogram for the first 12 detectors
-        ntHitStart->Fill(entry, idet, thit.startTime, thit.qpeak / readGains->sipmPeakGain[idet], thit.qsum * scaleSum[idet]);
+        ntHitStart->Fill(entry, idet, thit.startTime, thit.qpeak / readGains->sipmPeakGain[idet], thit.qsum * readGains->sipmSumGain[idet]);
     }
   }
   // hOverlapEvent->Fill(triggerSum);
