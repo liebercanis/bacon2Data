@@ -134,6 +134,9 @@ void getHistosFromFile(int theChan)
     if (TString(h->GetName()) == lastName)
       continue;
 
+    if (!TString(h->GetName()).Contains("Sum"))
+      continue;
+
     if (ichan > 11)
       continue;
 
@@ -160,10 +163,10 @@ bool readGains(TString fileName)
   }
   cout << " opened sipm gain file " << fileName << endl;
   gSavedGain = NULL;
-  gfin->GetObject("gGain", gSavedGain);
+  gfin->GetObject("gainSum", gSavedGain);
   if (gSavedGain == NULL)
   {
-    cout << "no gGain in file " << endl;
+    cout << "no gainSum in file " << endl;
     return false;
   }
   cout << "found graph named " << gSavedGain->GetName() << " in file " << fileName << endl;
@@ -279,16 +282,32 @@ double fline(double *x, double *par)
 /***********************
  * macro main entry
  * ******************* */
-void gainSum(int theChan = 13) // default all
+void gainSum(int fileNumber = 0, int theChan = 13) // default all
 {
+  std::vector<TString> fileList;
+  fileList.push_back("post-04_16_2026-04_16_2026-10281297.root");
+  fileList.push_back("post-04_24_2026-04_24_2026-10341507.root");
+  fileList.push_back("post-04_28_2026-04_28_2026-11344902.root");
+  fileList.push_back("post-04_30_2026-04_30_2026-6910781.root");
+  fileList.push_back("post-05_01_2026-05_01_2026-10587911.root");
+  fileList.push_back("post-05_03_2026-05_03_2026-10135057.root");
+  fileList.push_back("post-05_05_2026-05_05_2026-12500971.root");
+  fileList.push_back("post-05_07_2026-05_07_2026-10063119.root");
+  fileList.push_back("post-05_09_2026-05_09_2026-11006186.root");
+  fileList.push_back("post-05_11_2026-05_11_2026-12249461.root");
+  fileList.push_back("post-05_14_2026-05_14_2026-10233851.root");
+  // fileList.push_back("post-05_18_2026-05_18_2026-7107472.root"); 10 random trigger
+  fileList.push_back("post-05_26_2026-05_26_2026-8083870.root");
+  fileList.push_back("post-06-09-2026-06-09-2026-9598597.root");
+
   sdate = currentDate();
   printf(" making cans on %s \n", sdate.c_str());
 
   // put in explicit file name and get tag
   // TString fileName("summary-05_19_2025-05_19_2025-nfiles-31-created-2025-06-27-11-49.root");
 
-  //TString fileName("summary-10_30_2025-10_30_2025-nfiles-93-created-2025-11-26-12-48.root");
-  TString fileName("compiled/post-10_06_2025-10_06_2025-4302998.root");
+  // TString fileName("summary-10_30_2025-10_30_2025-nfiles-93-created-2025-11-26-12-48.root");
+  TString fileName(Form("compiled/%s", fileList[fileNumber].Data()));
   TString tag = TString(fileName(fileName.First("-") + 1, 21));
   cout << " gains from file " << fileName << " with date tag " << tag << endl;
 
@@ -305,7 +324,7 @@ void gainSum(int theChan = 13) // default all
   TF1 *line = new TF1("myLine", fline, 0, 2.E5, 2);
 
   // read old gain file for comparison
-  TString savedGainTag = TString("gains-2024-02-15-17-26-alpha");
+  TString savedGainTag = TString("gainsCurrent");
   TString gainFileName = TString(getenv("BOBJ")) + savedGainTag + TString(".root");
   printf("read gains from file %s \n", gainFileName.Data());
   if (!readGains(gainFileName))
@@ -553,6 +572,14 @@ void gainSum(int theChan = 13) // default all
   absGain->Draw("AP");
   cout << " line 504 printing " << canGain->GetName() << endl;
   canAbsGain->Print(".pdf");
+
+  canName = Form("relativeGain-%s", tag.Data());
+  canTitle = Form("relative gain  %s ", tag.Data());
+  TCanvas *canRelGain = new TCanvas(canName, canTitle);
+  gPad->SetGrid();
+  canRelGain->Draw("AP");
+  cout << " line 567 printing " << canRelGain->GetName() << endl;
+  canRelGain->Print(".pdf");
 
   canName = Form("savedGain-%s", savedGainTag.Data());
   canTitle = Form("saved gain file %s ", savedGainTag.Data());

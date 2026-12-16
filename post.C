@@ -197,7 +197,7 @@ void loop(Long64_t maxEntry)
   }
 }
 
-void post(TString tag = TString("05_19_2025"), Long64_t maxEntry = 0)
+void post(TString tag = TString("10_06_2025"), Long64_t maxEntry = 0)
 {
   peakCut = 6.5;
   /*gains-2024-02-01-17-06.root*/

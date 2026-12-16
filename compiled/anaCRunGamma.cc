@@ -339,6 +339,7 @@ public:
   double trigSumCut = 3.0;
   double hitThresholdPmt = 30.; // set Nov 13 2024
   // double qpeakCosmicCut = 3. * nominalGain; // 3*SPE
+  double trigTimeAna;
 };
 
 /*

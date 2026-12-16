@@ -38,7 +38,6 @@ enum
 {
   NPOINTS = 10000
 };
-int nominalTrigger = 729;  ///< Expected trigger timing bin
 double singletStart = 700; ///< Singlet scintillation region start [ns]
 double singletEnd = 750;   ///< Singlet scintillation region end [ns]
 double theTrigStart = 1400;
@@ -73,7 +72,7 @@ void plotComponents(int ifile, int ilevel)
  * @param theLevel level index to fit. Use -1 to simultaneously fit all levels.
  *                     This enables global optimization of parameters shared across detectors.
  */
-void tbDraw(int theLevel = 7, int ifile = 0)
+void tbDraw(int theLevel = -1, int ifile = 0)
 { //
   // draw absorption
   double dopant = ppmFile[ifile];
@@ -126,34 +125,9 @@ void tbDraw(int theLevel = 7, int ifile = 0)
 
   fout = new TFile(Form("tbModelPPM%i.root", ifile), "recreate");
 
-  std::vector<unsigned> badList;
-  setBadChannels(badList);
-
-  /* total photons per event LY defined in modelAllFit.hh */
-  // ============================================================================
-  //  FIT PARAMETER INITIALIZATION
-  // ============================================================================
-  // Set initial guesses for all fit parameters
-  double startNorm = 60. * LY;
-  printf("trigstart %f\n", theTrigStart);
-  /**** Set initial guesses for all fit parameters ****/
-  lpar[NORM] = startNorm;         ///< Photon yield per event
-  lpar[TRIGSTART] = theTrigStart; ///< Trigger timing offset
-  // for Gamma I_s/I_t=0.3
-  lpar[SFRAC] = 0.23;     ///< Singlet fraction (ref: Segretto 2021)
-  lpar[PPM] = dopant;     ///< Dopant concentration
-  lpar[TAU3] = tTriplet0; ///< Triplet decay time
-  lpar[TAUM] = 4700.0;    ////< Mixed component decay time
-  lpar[BKGCONST] = 0.0;   ///< Constant background rate
-  lpar[KXCONST] = 1.0;    ///< Rate of transfer to mixed state
-  // radiative
-  lpar[R2CONST] = r2ConstDefault;
-  lpar[R3CONST] = r3ConstDefault;
-  lpar[C1CONST] = C1ConstDefault;
-  lpar[LAMBDA1CONST] = theLambda1Constant;
-
   // setup minuit from modelAllFit.hh
   setupMinuit();
+  fillDefaultParameters(dopant, theLevel);
 
   // == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == == ==
   //  PARAMETER CONSTRAINTS AND BOUNDARIES
@@ -161,96 +135,17 @@ void tbDraw(int theLevel = 7, int ifile = 0)
   // Fix parameters that are held constant during minimization
   // Note: Minuit uses 1-based indexing for parameters (adds 1 to C++ indices)
 
-  // fix level
-  /*
-  arglist[0] = THELEVEL + 1; // level
-  printf("fix level %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-  */
-  Double_t arglist[10];
-  int ierflg = 0;
-  arglist[0] = TRIGSTART + 1; // trigger
-  printf("fix TRIGSTART %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-  // arglist[1] = 0.01 * lpar[TRIGSTART]; // low
-  // arglist[2] = 10. * lpar[TRIGSTART];  // high
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-
-  arglist[0] = BKGCONST + 1; // par
-  printf("fix BKGCONST %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  arglist[0] = KXCONST + 1; // par
-  printf("\t KXCONST %.0f \n", arglist[0]);
-  // gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-  arglist[1] = 0.1 * lpar[KXCONST]; // low
-  arglist[2] = 10. * lpar[KXCONST]; // high
-  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-
-  // arglist[0] = SFRAC + 1; // kp
-  // gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  // Set bounds for variable parameters to restrict optimization domain
-  arglist[0] = NORM + 1;          // par
-  arglist[1] = 0.01 * lpar[NORM]; // low
-  arglist[2] = 10. * lpar[NORM];  // high
-  printf("\t limit NORM %.0f \n", arglist[0]);
-  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  // gMinuit->mnexcm("FIX", arglist, 3, ierflg);
-
-  arglist[0] = SFRAC + 1;          // par
-  arglist[1] = lpar[SFRAC];        // low
-  arglist[2] = lpar[SFRAC] * 1.01; // high
-  printf("\t FIX SFRAC %.0f \n", arglist[0]);
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  // set limits ... here par starts with 1 so add 1
-  arglist[0] = TAU3 + 1;         // par
-  arglist[1] = 0.01 * tTriplet0; // low
-  arglist[2] = 2.0 * tTriplet0;  // high
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  printf("\t fix TAU3 %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  // set limits ... here par starts with 1 so add 1
-  arglist[0] = PPM + 1; // par
-  arglist[1] = 0.0;     // low
-  arglist[2] = 50.0;    // high
-  printf("\t set PPM %.0f \n", arglist[0]);
-  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  // gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  arglist[0] = TAUM + 1;     // par tau mixed
-  arglist[1] = 0.01 * tMix0; // low
-  arglist[2] = 10. * tMix0;  // high
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  printf("\t fix TAUM %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  arglist[0] = LAMBDA1CONST + 1;           // par tau mixed
-  arglist[1] = 0.01 * lambda1ConstDefault; // low
-  arglist[2] = 10. * lambda1ConstDefault;  // high
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  printf("\t fix LAMBDA1CONST %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  printf("\n...  call mnprin \n");
-  double amin;
-  gMinuit->mnprin(1, amin);
   // Evaluate likelihood at starting point to verify initialization
+
+  printModel();
+  int ierflg = 0;
   double fval = 0;
+  printf(" starting value >>>>   fval %E \n", fval);
   double gin[NPARS];
   int npar = NPARS;
   int llist = NPARS; ///< Number of parameters
   fcn(llist, gin, fval, lpar, ierflg);
   printf(" starting value >>>>   fval %E \n", fval);
-  double fvalStart = fval;
-  if (isnan(fval))
-  {
-    printf("gMinuit returns NAN\n");
-    return;
-  }
 
   // fill fit wave and make singlet graph
   vector<double> singletValues;
@@ -265,7 +160,7 @@ void tbDraw(int theLevel = 7, int ifile = 0)
   {
     for (unsigned ic = 0; ic < NLEVEL; ++ic)
     {
-      // printf("fill fitWaveFitLevel%i", ic);
+      printf("fill fitWaveFitLevel%i", ic);
       TH1D *hFit = new TH1D(Form("fitWaveFitLevel%i", ic), Form("fitWaveFitLevel%i", ic), MAXSAMPLE, 0, 2 * MAXSAMPLE);
       hFit->Reset("ICES");
       hFit->SetTitle((Form("fitWaveFitLevel%i %.3fPPM", ic, dopant)));
@@ -277,30 +172,15 @@ void tbDraw(int theLevel = 7, int ifile = 0)
       levelNumber.push_back(double(ic));
       singletValues.push_back(hFit->Integral(earlyBin, lateBin));
       singletByFile[ic].push_back(singletValues.back());
+      fout->Add(hFit);
     }
     // make singlet graph
     TGraph *singletGraph = new TGraph(singletValues.size(), &levelNumber[0], &singletValues[0]);
     singletGraph->SetName(Form("singletGraphPPM%i", ifile));
     singletGraph->SetTitle(Form("singletGraphPPM%i", ifile));
     fout->Add(singletGraph);
-  }
-  else // only 1 channel
-  {
-    // printf("fill fitWaveFitLevel%i", theLevel);
-    TH1D *hFit = new TH1D(Form("fitWaveFitLevel%i", theLevel), Form("fitWaveFitLevel%i", theLevel), MAXSAMPLE, 0, 2 * MAXSAMPLE);
-    hFit->Reset("ICES");
-    hFit->SetTitle((Form("fitWaveFitLevel%i %.3fPPM", theLevel, dopant)));
-    hFit->SetMarkerColor(colors[theLevel]);
-    hFit->SetLineColor(colors[theLevel]);
-    hfitModel[theLevel] = hFit;
-    // printf("hfitModel name %s \n", hFit->GetName());
-    fillFitWave(theLevel, hFit);
-  }
 
-  // fill individual component contributions (singlet, triplet, mixed) for each level
-
-  if (theLevel < 0)
-  {
+    /* add component histograms */
     for (unsigned ic = 0; ic < NLEVEL; ++ic)
     {
       for (int icomp = 0; icomp < NUMCOMP; ++icomp)
@@ -321,8 +201,19 @@ void tbDraw(int theLevel = 7, int ifile = 0)
       }
     }
   }
-  else
+  else // only 1 channel
   {
+    // printf("fill fitWaveFitLevel%i", theLevel);
+    TH1D *hFit = new TH1D(Form("fitWaveFitLevel%i", theLevel), Form("fitWaveFitLevel%i", theLevel), MAXSAMPLE, 0, 2 * MAXSAMPLE);
+    hFit->Reset("ICES");
+    hFit->SetTitle((Form("fitWaveFitLevel%i %.3fPPM", theLevel, dopant)));
+    hFit->SetMarkerColor(colors[theLevel]);
+    hFit->SetLineColor(colors[theLevel]);
+    hfitModel[theLevel] = hFit;
+    // printf("hfitModel name %s \n", hFit->GetName());
+    fillFitWave(theLevel, hFit);
+    fout->Add(hFit);
+    /* add component histograms*/
     for (int icomp = 0; icomp < NUMCOMP; ++icomp)
     {
       TH1D *hFit = new TH1D(Form("fit%sLevel%i", compNames[icomp].Data(), theLevel), Form("fit%sLevel%i", compNames[icomp].Data(), theLevel), MAXSAMPLE, 0, 2 * MAXSAMPLE);
@@ -336,6 +227,7 @@ void tbDraw(int theLevel = 7, int ifile = 0)
     }
   }
 
+  // fout->ls();
   fout->Write();
 
   printf("\n...  finished tbDraw  file %i \n", ifile);
@@ -344,7 +236,7 @@ void tbModel()
 {
 
   // Initialize model parameters and optical properties from modelAllFit.hh
-  setupModelAllFit();
+  setupMinuit();
 
   // ppm of file
 
@@ -382,10 +274,12 @@ void tbModel()
 
   singletByFile.resize(NCHAN);
 
-  printf("\t number of file %li lambda1Constant = %.3E\n", ppmFile.size(), lpar[LAMBDA1CONST]);
   gStyle->SetOptStat(0);
   for (unsigned ifile = 0; ifile < ppmFile.size(); ++ifile)
   {
+    // if (ifile > 0)
+    //   continue;             // only run for the first file for now
+    lpar[PPM] = ppmFile[0]; // first file uses initial dopant concentration
     printf("tbDraw ifile %i \n", ifile);
     tbDraw(-1, ifile);
     for (int ichan = 0; ichan < NLEVEL; ++ichan)
@@ -402,8 +296,6 @@ void tbModel()
       plotComponents(ifile, ichan); // ifile,ichan
     }
   }
-
-  printf("\t number of file %li lambda1Constant = %.3E\n", ppmFile.size(), lpar[LAMBDA1CONST]);
 
   // singlet integral vs file (PPM), one graph per level
   TMultiGraph *mgSingletByFile = new TMultiGraph("mgSingletByFile", "singlet integral vs PPM, all levels");

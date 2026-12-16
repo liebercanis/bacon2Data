@@ -30,7 +30,7 @@ void plot1(TH1D* hwave,TH1D* hhit){
 void openFile() {
   // open ouput file and make some histograms
   //TString fileName; fileName.Form("rootData/anaUn-%s.root",tag.Data());
-  TString fileName("caenData/anaCRun-run-12_28_2023-file-save.root");
+  TString fileName("caenData/anaCRun-btbSim-2025-08-04-19-19-100000-0.root");
   printf(" ***** looking for file %s  ***** \n",fileName.Data());
   fin = new TFile(fileName,"readonly");
   if(fin->IsZombie()) {

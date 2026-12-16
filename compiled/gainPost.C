@@ -8,11 +8,14 @@
 #include <iostream>
 #include "TDirectory.h"
 #include "TGraphErrors.h"
+#include "TLegend.h"
+#include "TMultiGraph.h"
 #include "TReadGains.hxx"
 
 TFile *fin;
 TFile *fout;
 TString tag;
+int fileIndex = 0; // index of current file in fileList, used to name output objects
 TGraphErrors *absGain;
 TReadGains *readGains;
 /******/
@@ -38,6 +41,16 @@ std::vector<double> fFitAdc;
 std::vector<double> fFitAdcError;
 
 std::string sdate;
+
+/* gain vs file number, indexed [type][channel], type 0 = Sum, 1 = Peak */
+std::vector<double> histFileNum[2][13];
+std::vector<double> histFileNumError[2][13];
+std::vector<double> histGain[2][13];
+std::vector<double> histGainError[2][13];
+
+/* QSum gain histograms for each channel, one per file, for overlay canvases */
+std::vector<TH1D *> sumHistByFile[13];
+std::vector<int> sumHistFileNum[13];
 
 enum
 {
@@ -86,6 +99,8 @@ void removeNoise()
 int getChan(TH1D *h)
 {
   TString hname(h->GetName());
+  if (hname.Contains("_file"))
+    hname = hname(0, hname.Index("_file"));
   int ichan = TString(hname(hname.Last('n') + 1, hname.Length())).Atoi();
   return ichan;
 }
@@ -131,7 +146,8 @@ void getHistosFromFile()
     if (!cl->InheritsFrom("TH1D"))
       continue;
     TH1D *h = (TH1D *)key->ReadObj();
-    fout->Append(h);
+    h->SetName(Form("%s_file%i", h->GetName(), fileIndex));
+    h->SetDirectory(fout); // keep after fin is closed and write to output
 
     if (TString(h->GetName()).Contains("Peak"))
       peakList.push_back(h);
@@ -191,10 +207,7 @@ void doGains(TString type)
     fSpeNumberError.clear();
     fFitAdc.clear();
     fFitAdcError.clear();
-    fSpeNumber.resize(maxPoints);
-    fSpeNumberError.resize(maxPoints);
-    fFitAdc.resize(maxPoints);
-    fFitAdcError.resize(maxPoints);
+    // only peaks that pass the cuts are stored, so the graph has no empty points
 
     printf("MESSAGE for channel %i points %i:\n", i, maxPoints);
     // histogram to fit to from the appropriate list
@@ -204,10 +217,9 @@ void doGains(TString type)
     //
 
     unsigned nToFit = 0;
+    double integral0 = 0;
     for (int ipeak = 0; ipeak < maxPoints; ++ipeak)
     {
-      fSpeNumber[ipeak] = ipeak + 1;
-      fSpeNumberError[ipeak] = 0;
 
       double width = 0;
       if (type.Contains("Sum"))
@@ -216,7 +228,6 @@ void doGains(TString type)
         width = 10;
       double fitStart = firstPeak[i] * double(ipeak + 1) - width;
       double fitEnd = firstPeak[i] * double(ipeak + 1) + width;
-      double integral0;
       int ipeakBin;
       if (ipeak == 0)
         ipeakBin = findPeakBin(hFit, fitStart, fitEnd, integral0);
@@ -228,9 +239,11 @@ void doGains(TString type)
       if (integral / integral0 < .01)
         continue;
       ++nToFit;
-      fFitAdc[ipeak] = hFit->GetBinLowEdge(ipeakBin);
-      fFitAdcError[ipeak] = width / sqrt(integral); // gaussian error sigma/sqrt(N)
-      printf("\tPOINT ipeak %i wdith %f integral %f peak %f peakError %f\n", ipeak, width, integral, fFitAdc[ipeak], fFitAdcError[ipeak]);
+      fSpeNumber.push_back(ipeak + 1);
+      fSpeNumberError.push_back(0);
+      fFitAdc.push_back(hFit->GetBinLowEdge(ipeakBin));
+      fFitAdcError.push_back(width / sqrt(integral)); // gaussian error sigma/sqrt(N)
+      printf("\tPOINT ipeak %i wdith %f integral %f peak %f peakError %f\n", ipeak, width, integral, fFitAdc.back(), fFitAdcError.back());
       // printf("point %i %f %f peak bin %i val %f integral %f \n", ipeak, fitStart, fitEnd, ipeakBin, peakList[i]->GetBinLowEdge(ipeakBin), integral);
     }
 
@@ -239,21 +252,21 @@ void doGains(TString type)
     /* collect list of ipeakBins for integral > something and fill a TGraphErrors
      */
     // printf("THEFIT type %s channel %i fit to %i points \n", type.Data(), i, nToFit);
-    TGraphErrors *g = new TGraphErrors(nToFit, &fSpeNumber[0], &fFitAdc[0], &fSpeNumberError[0], &fFitAdcError[0]);
-    g->SetName(Form("Graph%sChan%ipoints%i", type.Data(), i, nToFit));
-    g->SetTitle(Form("Graph to fit for Chan%i", i));
+    TGraphErrors *g = new TGraphErrors(nToFit, fSpeNumber.data(), fFitAdc.data(), fSpeNumberError.data(), fFitAdcError.data());
+    g->SetName(Form("Graph%sChan%ipoints%i_file%i", type.Data(), i, nToFit, fileIndex));
+    g->SetTitle(Form("Graph to fit for Chan%i %s", i, tag.Data()));
     // g->Print("all");
-    fout->Add(g);
+    fout->Append(g);
 
     // fit line
-    if (fFitAdc.size() > 1)
+    if (nToFit > 1)
     {
       g->Fit("myLine", "Q");
       // g->GetHistogram()->GetListOfFunctions()->ls();
       TF1 *gFit = g->GetFunction("myLine");
       if (gFit != nullptr) // good fit
       {
-        TCanvas *gcan = new TCanvas(Form("Gain%sMarkerChan%i", type.Data(), i), Form("%schan%i", type.Data(), i));
+        TCanvas *gcan = new TCanvas(Form("Gain%sMarkerChan%i_file%i", type.Data(), i, fileIndex), Form("%schan%i %s", type.Data(), i, tag.Data()));
         gPad->SetLogy(0);
         gStyle->SetOptFit();
         // g->GetHistogram()->GetXaxis()->SetRangeUser(0, 4);
@@ -266,8 +279,7 @@ void doGains(TString type)
         gFit->Draw("same");
         gPad->SetGrid();
         gcan->Print(".pdf");
-        fout->Add(g);
-        fout->Add(gcan);
+        fout->Append(gcan);
 
         printf("\t %s LINEFIT %i slope %f error %f \n\n", type.Data(), i, gFit->GetParameter(1), gFit->GetParError(1));
         sipmGain[i] = gFit->GetParameter(1);
@@ -284,20 +296,28 @@ void doGains(TString type)
         sipmNumberError[i] = 0;
       }
     }
-    else
-    { // if only 1 point
-      sipmGain[i] = fFitAdc[0];
-      sipmGainError[i] = fFitAdcError[0];
+    else if (nToFit == 1)
+    { // if only 1 point, gain is peak position / PE number
+      sipmGain[i] = fFitAdc[0] / fSpeNumber[0];
+      sipmGainError[i] = fFitAdcError[0] / fSpeNumber[0];
       sipmNumber[i] = double(i);
       sipmNumberError[i] = 0;
       printf("\t %s LINEFIT only one point %i slope %f error %f \n\n", type.Data(), i, sipmGain[i], sipmGainError[i]);
+    }
+    else
+    { // no points pass, fall back to first peak
+      printf("!!!!!! no peaks pass cuts for %s hist %i, use first peak \n", type.Data(), i);
+      sipmGain[i] = firstPeak[i];
+      sipmGainError[i] = 0;
+      sipmNumber[i] = double(i);
+      sipmNumberError[i] = 0;
     }
   }
 
   // make final graph of gains
   absGain = new TGraphErrors(sipmGain.size(), &sipmNumber[0], &sipmGain[0], &sipmNumberError[0], &sipmGainError[0]);
   TString absoluteName;
-  absoluteName = Form("gain%s", type.Data());
+  absoluteName = Form("gain%s_file%i", type.Data(), fileIndex);
   TString absoluteTitle;
   absoluteTitle = Form("absolute %s gain  %s", type.Data(), tag.Data());
   absGain->SetName(absoluteName);
@@ -328,17 +348,18 @@ void doGains(TString type)
   }
 
   TGraphErrors *gRelGain = new TGraphErrors(relGain.size(), &sipmNumber[0], &relGain[0], &sipmNumberError[0], &relGainError[0]);
-  gRelGain->SetName("relativeGain");
-  gRelGain->SetTitle("relative Gain");
+  gRelGain->SetName(Form("relativeGain%s_file%i", type.Data(), fileIndex));
+  gRelGain->SetTitle(Form("relative %s gain %s", type.Data(), tag.Data()));
   gRelGain->GetHistogram()->GetYaxis()->SetTitle("relative gain");
   gRelGain->GetHistogram()->GetXaxis()->SetTitle("channel");
   gRelGain->SetMarkerStyle(23);
   gRelGain->SetMarkerColor(kRed);
   gRelGain->SetMarkerSize(1.3);
+  fout->Append(gRelGain);
 
   TString canName;
   TString canTitle;
-  canName = Form("relativeGain-%s", tag.Data());
+  canName = Form("relativeGain%s-%s", type.Data(), tag.Data());
   canTitle = Form("relative gain  %s ", tag.Data());
   TCanvas *canRelGain = new TCanvas(canName, canTitle);
   gPad->SetGrid();
@@ -353,7 +374,16 @@ void doGains(TString type)
   absGain->Draw("AP");
   cout << " line 567 printing " << canGain->GetName() << endl;
   canGain->Print(".pdf");
-  fout->Append(absGain);
+
+  // save this file's gains for the gain vs file graphs
+  int itype = type.Contains("Sum") ? 0 : 1;
+  for (int i = 0; i < NONSUMCHANNELS; ++i)
+  {
+    histFileNum[itype][i].push_back(double(fileIndex));
+    histFileNumError[itype][i].push_back(0);
+    histGain[itype][i].push_back(sipmGain[i]);
+    histGainError[itype][i].push_back(sipmGainError[i]);
+  }
 
   absGain->Print("all");
   for (unsigned i = 0; i < 12; ++i)
@@ -362,11 +392,186 @@ void doGains(TString type)
   }
 }
 
+/* process one file: read histos, fit gains, add graphs to fout */
+bool processFile(TString fileName)
+{
+  fin = new TFile(fileName, "readonly");
+  if (fin->IsZombie())
+  {
+    printf("!!! cannot open file %u %s, skipping \n", fileIndex, fileName.Data());
+    delete fin;
+    return false;
+  }
+
+  peakList.clear();
+  sumList.clear();
+
+  tag = TString(fileName(fileName.First("-") + 1, 21));
+  cout << " gains from file " << fileIndex << " " << fileName << " with date tag " << tag << endl;
+
+  getHistosFromFile();
+  removeNoise();
+  printf("line171 have peak gain hists %lu and sum gain hists %lu \n", peakList.size(), sumList.size());
+  doGains("Sum");
+  doGains("Peak");
+
+  // save this file's sum histos for the by-file overlay canvases
+  for (unsigned i = 0; i < sumList.size(); ++i)
+  {
+    int ichan = getChan(sumList[i]);
+    if (ichan < 0 || ichan >= NONSUMCHANNELS)
+      continue;
+    sumHistByFile[ichan].push_back(sumList[i]);
+    sumHistFileNum[ichan].push_back(fileIndex);
+  }
+
+  fin->Close();
+  delete fin;
+  return true;
+}
+
+/* graphs of gain vs file number for each channel, with canvases */
+void makeGainVsFileGraphs()
+{
+  const char *typeName[2] = {"Sum", "Peak"};
+  for (int itype = 0; itype < 2; ++itype)
+  {
+    // summary canvas with all channels
+    TCanvas *canAll = new TCanvas(Form("Gain%sVsFileAllChan", typeName[itype]), Form("%s gain vs file all channels", typeName[itype]), 1200, 900);
+    canAll->Divide(4, 4);
+    for (int ichan = 0; ichan < NONSUMCHANNELS; ++ichan)
+    {
+      unsigned n = histGain[itype][ichan].size();
+      if (n == 0)
+        continue;
+      TGraphErrors *g = new TGraphErrors(n, &histFileNum[itype][ichan][0], &histGain[itype][ichan][0],
+                                         &histFileNumError[itype][ichan][0], &histGainError[itype][ichan][0]);
+      g->SetName(Form("gain%sVsFileChan%i", typeName[itype], ichan));
+      g->SetTitle(Form("%s gain chan %i;file number;%s gain", typeName[itype], ichan, typeName[itype]));
+      g->SetMarkerStyle(20);
+      g->SetMarkerSize(0.8);
+      g->SetMarkerColor(kBlue);
+      fout->Append(g);
+
+      TCanvas *can = new TCanvas(Form("canGain%sVsFileChan%i", typeName[itype], ichan), Form("%s gain vs file chan %i", typeName[itype], ichan));
+      gPad->SetGrid();
+      g->Draw("APE1");
+      fout->Add(can);
+
+      canAll->cd(ichan + 1);
+      gPad->SetGrid();
+      g->Draw("APE1");
+    }
+    canAll->Print(".pdf");
+    fout->Add(canAll);
+  }
+
+  // single canvas: Sum gain vs file number, all channels overlaid.
+  // channels have very different gains (9-11 ~36k, 0-8 ~7k, 12 <1k), so use one pad
+  // per group, each with its own y scale, so every channel is visible
+  const int chanColors[NONSUMCHANNELS] = {kBlack, kRed, kGreen + 2, kBlue, kMagenta, kCyan + 1, kOrange + 7,
+                                          kViolet + 1, kSpring + 5, kRed, kBlue, kGreen + 2, kBlack};
+  const int markers[4] = {20, 21, 22, 23};
+  const int nGroups = 3;
+  const int groupFirst[nGroups] = {9, 0, 12};
+  const int groupLast[nGroups] = {11, 8, 12};
+  const char *groupName[nGroups] = {"chan 9-11", "chan 0-8", "chan 12"};
+  TCanvas *canOverlay = new TCanvas("GainSumVsFileOverlay", "Sum gain vs file all channels overlaid", 1200, 1200);
+  canOverlay->Divide(1, nGroups);
+  for (int igroup = 0; igroup < nGroups; ++igroup)
+  {
+    TMultiGraph *mg = new TMultiGraph(Form("gainSumVsFileOverlayGroup%i", igroup),
+                                      Form("Sum gain vs file %s;file number;Sum gain", groupName[igroup]));
+    TLegend *leg = new TLegend(0.905, 0.1, 0.995, 0.9);
+    leg->SetTextSize(0.06);
+    for (int ichan = groupFirst[igroup]; ichan <= groupLast[igroup]; ++ichan)
+    {
+      unsigned n = histGain[0][ichan].size();
+      if (n == 0)
+        continue;
+      TGraphErrors *g = new TGraphErrors(n, &histFileNum[0][ichan][0], &histGain[0][ichan][0],
+                                         &histFileNumError[0][ichan][0], &histGainError[0][ichan][0]);
+      g->SetName(Form("gainSumVsFileOverlayChan%i", ichan));
+      g->SetMarkerStyle(markers[ichan % 4]);
+      g->SetMarkerSize(1.0);
+      g->SetMarkerColor(chanColors[ichan]);
+      g->SetLineColor(chanColors[ichan]);
+      mg->Add(g, "PL");
+      leg->AddEntry(g, Form("chan %i", ichan), "lp");
+    }
+    canOverlay->cd(igroup + 1);
+    gPad->SetRightMargin(0.1);
+    gPad->SetGrid();
+    mg->Draw("A");
+    leg->Draw();
+  }
+  canOverlay->Print(".pdf");
+  fout->Add(canOverlay);
+}
+
+/* for each channel, overlay the QSum gain histograms from each file, normalized, colored by file number */
+void makeGainSumByFileCanvases()
+{
+  gStyle->SetPalette(kRainBow);
+  TCanvas *canAll = new TCanvas("GainSumByFileAllChan", "QSum gain histos by file all channels", 1200, 900);
+  canAll->Divide(4, 4);
+  for (int ichan = 0; ichan < NONSUMCHANNELS; ++ichan)
+  {
+    unsigned n = sumHistByFile[ichan].size();
+    if (n == 0)
+      continue;
+    TCanvas *can = new TCanvas(Form("canGainSumByFileChan%i", ichan), Form("QSum gain by file chan %i", ichan));
+    TLegend *leg = new TLegend(0.75, 0.45, 0.9, 0.9);
+    leg->SetTextSize(0.03);
+    std::vector<TH1D *> hNorm;
+    double ymax = 0;
+    // x range: about 5 PE using the largest fitted sum gain for this channel
+    double gmax = 0;
+    for (unsigned j = 0; j < histGain[0][ichan].size(); ++j)
+      gmax = std::max(gmax, histGain[0][ichan][j]);
+    for (unsigned j = 0; j < n; ++j)
+    {
+      TH1D *h = (TH1D *)sumHistByFile[ichan][j]->Clone(Form("QSumChan%i_norm_file%i", ichan, sumHistFileNum[ichan][j]));
+      h->SetDirectory(nullptr);
+      if (h->Integral() > 0)
+        h->Scale(1. / h->Integral());
+      h->SetTitle(Form("QSum chan %i by file;ADC;fraction", ichan));
+      h->SetLineWidth(1);
+      h->SetStats(0);
+      if (gmax > 0)
+        h->GetXaxis()->SetRangeUser(0, 5.5 * gmax);
+      ymax = std::max(ymax, h->GetMaximum());
+      hNorm.push_back(h);
+      leg->AddEntry(h, Form("file %i", sumHistFileNum[ichan][j]), "l");
+    }
+    for (unsigned j = 0; j < n; ++j)
+    {
+      hNorm[j]->SetMaximum(2. * ymax);
+      hNorm[j]->Draw(j == 0 ? "HIST PLC" : "HIST PLC SAME");
+    }
+    gPad->SetLogy();
+    gPad->SetGrid();
+    leg->Draw();
+    can->Print(".pdf");
+    fout->Add(can);
+
+    canAll->cd(ichan + 1);
+    gPad->SetLogy();
+    gPad->SetGrid();
+    for (unsigned j = 0; j < n; ++j)
+      hNorm[j]->Draw(j == 0 ? "HIST PLC" : "HIST PLC SAME");
+  }
+  canAll->Print(".pdf");
+  fout->Add(canAll);
+}
+
 /***********************
  * macro main entry
+ * fileNum < 0 (default) runs over all files in fileList
+ * fileNum >= 0 runs only fileList[fileNum]
+ * all output objects are suffixed _file<index in fileList>
  * ******************* */
-void gainPost(int fileNum = 0)
-// compiled / post - 04_16_2026 - 04_16_2026 - 10281297.root ") // default all
+void gainPost(int fileNum = -1)
 {
   vector<TString> fileList;
   fileList.push_back("post-04_16_2026-04_16_2026-10281297.root");
@@ -384,41 +589,25 @@ void gainPost(int fileNum = 0)
   fileList.push_back("post-05_26_2026-05_26_2026-8083870.root");
   fileList.push_back("post-06-09-2026-06-09-2026-9598597.root");
 
-  if (fileNum > fileList.size())
+  for (unsigned ilist = 0; ilist < fileList.size(); ++ilist)
+    printf("file %u %s \n", ilist, fileList[ilist].Data());
+
+  if (fileNum >= int(fileList.size()))
   {
-    printf("max file is %lu \n", fileList.size());
-    for (unsigned ilist = 0; ilist < fileList.size(); ++ilist)
-      printf("file %u %s \n", ilist + 1, fileList[ilist].Data());
+    printf("max file is %lu \n", fileList.size() - 1);
     return;
   }
-
-  TString fileName = fileList[fileNum];
-
-  // open file
-  fin = new TFile(fileName, "readonly");
-  if (fin->IsZombie())
-  {
-    for (unsigned ilist = 0; ilist < fileList.size(); ++ilist)
-      printf("file %u %s \n", ilist + 1, fileList[ilist].Data());
-    return;
-  }
-
-  sipmGain.resize(13);
-  sipmGainError.resize(13);
-  sipmNumber.resize(13);
-  sipmNumberError.resize(13);
-
-  // put in explicit file name and get tag
-  // TString fileName("compiled/post-10_06_2025-10_06_2025-1951999.root");
-  tag = TString(fileName(fileName.First("-") + 1, 21));
-  cout << " gains from file " << fileName << " with date tag " << tag << endl;
 
   sdate = currentDate();
   printf(" making cans on %s \n", sdate.c_str());
 
   // open output file
-  std::string sdate = currentDate();
-  fout = new TFile(Form("gains-%s-%s.root", tag.Data(), sdate.c_str()), "recreate");
+  TString outName;
+  if (fileNum < 0)
+    outName = Form("gains-allFiles-%s.root", sdate.c_str());
+  else
+    outName = Form("gains-file%i-%s.root", fileNum, sdate.c_str());
+  fout = new TFile(outName, "recreate");
 
   // function to fit line
   TF1 *line = new TF1("myLine", fline, 0, 2.E5, 2);
@@ -445,16 +634,25 @@ void gainPost(int fileNum = 0)
   fileSavedGain->GetObject("gainSum", savedSumGain);
   if (savedSumGain)
   {
-    savedPeakGain->SetName("savedSumGain");
+    savedSumGain->SetName("savedSumGain");
     fout->Append(savedSumGain);
   }
 
-  getHistosFromFile();
-  removeNoise();
-  printf("line171 have peak gain hists %lu and sum gain hists %lu \n", peakList.size(), sumList.size());
-  doGains("Sum");
-  doGains("Peak");
+  unsigned nDone = 0;
+  for (unsigned ilist = 0; ilist < fileList.size(); ++ilist)
+  {
+    if (fileNum >= 0 && int(ilist) != fileNum)
+      continue;
+    fileIndex = ilist;
+    if (processFile(fileList[ilist]))
+      ++nDone;
+  }
 
+  makeGainVsFileGraphs();
+  makeGainSumByFileCanvases();
+
+  fout->cd();
   fout->ls();
   fout->Write();
+  printf(" processed %u files, output written to %s \n", nDone, fout->GetName());
 }

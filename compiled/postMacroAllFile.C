@@ -68,6 +68,7 @@ TReadGains *readGains;
 std::vector<double> absorptionFactor;
 std::vector<double> rayleighAtten;
 std::vector<double> relativeEff;
+std::vector<TH1D *> hTrigNorm;
 std::vector<TH1D *> hGeoNorm;
 std::vector<TH1D *> hEffNorm;
 std::vector<TH1D *> hEffNormLevel; // summed by level
@@ -125,7 +126,11 @@ if (!isSimulation)
 void makeEffNorm(int i)
 {
     int maxIntBin = 400;
-    double baseline = hnorm[i]->Integral(0, maxIntBin) / double(maxIntBin); // sum bin range
+    double baseline;
+    // baseline = hnorm[i]->Integral(0, maxIntBin) / double(maxIntBin); // sum bin range
+    /* for trigger sipms use end of wave for baseline */
+    // if (i == 9 || i == 10 || i == 11)
+    baseline = hnorm[i]->Integral(0, 600) / double(600); // sum bin range
     /* mode histograms */
     delete hEvGaus;
     // not saved hand tune range and number of bins
@@ -151,11 +156,13 @@ void makeEffNorm(int i)
     */
 
     // double corr = 1. / relativeEff[i] / effGeoFunc(i) / rayleighAtten[i] / absorptionFactor[i];
-    double corr = 1. / effGeoFunc(i) / readGains->relativeNorm[i] / readGains->singletNorm[i] / SiPMQE128Ham;
+    // nov 19 dont correct QE
+    double corr = 1. / effGeoFunc(i) / readGains->relativeNorm[i] / readGains->singletNorm[i];
     // double corr = 1. / effGeoFunc(i) / readGains->relativeNorm[i] / SiPMQE128Ham;
-    //     corr = 1. / effGeoFunc(i) / SiPMQE128Ham;
-    //     double corr = 1. / effGeoFunc(i)  / SiPMQE128Ham;
-    //      printf("chan%i  integral %.3E base %.3E geo %.3E abs %.3E corr %.3E \n", i, hnorm[i]->Integral(), baseline, effGeoFunc(i), absorptionFactor[i], corr);
+    //       corr = 1. / effGeoFunc(i) / SiPMQE128Ham;
+    //       double corr = 1. / effGeoFunc(i)  / SiPMQE128Ham;
+    //        printf("chan%i  integral %.3E base %.3E geo %.3E abs %.3E corr %.3E \n", i, hnorm[i]->Integral(), baseline, effGeoFunc(i), absorptionFactor[i], corr);
+    hTrigNorm[i] = (TH1D *)hnorm[i]->Clone(Form("TrigNormChan%i", i));
     hGeoNorm[i] = (TH1D *)hnorm[i]->Clone(Form("GeoNormChan%i", i));
     hRayleighNorm[i] = (TH1D *)hnorm[i]->Clone(Form("RayleighNormChan%i", i));
     hEffNorm[i] = (TH1D *)hnorm[i]->Clone(Form("effNormChan%i", i));
@@ -165,8 +172,10 @@ void makeEffNorm(int i)
         double val = hnorm[i]->GetBinContent(ibin) - baseline;
         val = max(val, 0.); // avoid negative values
         //      *absorptionFactor[i];
-        hGeoNorm[i]->SetBinContent(ibin, val / effGeoFunc(i) / SiPMQE128Ham);
-        hRayleighNorm[i]->SetBinContent(ibin, val / effGeoFunc(i) / rayleighAtten[i] / SiPMQE128Ham);
+        hTrigNorm[i]->SetBinContent(ibin, hnorm[i]->GetBinContent(ibin));
+        // nov 19 dont correct QE
+        hGeoNorm[i]->SetBinContent(ibin, val / effGeoFunc(i));
+        hRayleighNorm[i]->SetBinContent(ibin, val / effGeoFunc(i) / rayleighAtten[i]);
         hEffNorm[i]->SetBinContent(ibin, val * corr);
         hEffNorm[i]->SetBinError(ibin, hnorm[i]->GetBinError(ibin) * corr);
     }
@@ -439,7 +448,7 @@ void postMacroAllFile(unsigned theFile = 0)
     }
 
     // geometric eff
-    setDistanceLevels();
+    setupModelAllFit();
     for (unsigned i = 0; i < 12; ++i)
     {
         printf("chan %i distance %f geo eff %.2E\n", i, distanceLevel[getLevel(i)], effGeoFunc(i));
@@ -497,6 +506,7 @@ void postMacroAllFile(unsigned theFile = 0)
     // clone and normalize to geometric efficiency
     // cd into fout so Clone() places new histograms in fout, not fin
     fout->cd();
+    hTrigNorm.resize(NCHAN);
     hGeoNorm.resize(NCHAN);
     hRayleighNorm.resize(NCHAN);
     hEffNorm.resize(NCHAN);
@@ -513,9 +523,7 @@ void postMacroAllFile(unsigned theFile = 0)
         fout->Append(hEffNorm[i]);
     }
     hEffNormLevel.resize(NLEVEL);
-    sumCurvesToLevels(hEffNorm, hEffNormLevel);
-    for (int ilevel = 0; ilevel < NLEVEL; ++ilevel)
-        fout->Append(hEffNormLevel[ilevel]);
+    sumCurvesToLevels(hEffNorm, hEffNormLevel, ifile);
 
     gStyle->SetOptTitle(0);
     gStyle->SetOptStat(0);

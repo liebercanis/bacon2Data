@@ -1,8 +1,8 @@
-/*****model fitting to all channels at once revised Oct 2026 * version using new absorption model
-                                                                  *and new light model with diffusion limited reaction rate and collision de -
-    excitation quenching rate
-            *Nov 3 2026 *
-        ***/
+/*****
+ * mlodel fitting to all channels at once revised Oct 2026 * version using new absorption model
+ * and new light model with diffusion limited reaction rate and collision de-excitation quenching rate
+ *Nov 3 2026 *
+ ***/
 // light components
 #ifndef MODELALLFIT_H
 #define MODELALLFIT_H
@@ -32,6 +32,10 @@ enum moldelFitParameters
   TAUMIXR,
   BRAD,
   TAUQUECHMIX,
+  TAUDXS,
+  TAUDXT,
+  TAUDN,
+  THETRIGGERTIME,
   THELEVEL,
   NPARS
 };
@@ -53,7 +57,7 @@ TMinuit *gMinuit;
 // fcn prototype
 void fcn(Int_t &npar, Double_t *gin, Double_t &f, Double_t *par, Int_t iflag);
 // return fitted function
-static bool fixPar[NPARS] = {true, true, true, true, true, true, true, true, true, true};
+static bool fixPar[NPARS] = {true, true, true, true, true, true, true, true, true, true, true, true, true};
 static double buff[NLEVEL][MAXSAMPLE]; // buffer to store light curve data
 static double fitWave[NLEVEL][MAXSAMPLE];
 static double fitComp[NLEVEL][NUMCOMP][MAXSAMPLE];
@@ -63,17 +67,19 @@ vector<vector<int>> sensorLevels;
 static const double inf = std::numeric_limits<double>::infinity();
 std::vector<double> startIdx;
 std::vector<double> startVal;
-static int nominalTrigger = 700;                         // nominal trigger bin Nov 6
+static int nominalTrigger = 725;                         // nominal trigger bin Nov 6
 double RsingeltTriplet = 0.25;                           // fraction of singlet/triplet light that is prompt (1/4 for LAr, 1/3 for LXe)
 double Sfrac = RsingeltTriplet / (1. + RsingeltTriplet); //
+static double fillFactor = 0.7;
 
 /*** define singlet integral region Sept 28 2026 */
-static int earlyBin = 1400 / 2; //
+static int earlyBin = 1200 / 2; // 1400 / 2; //
 static int lateBin = 1600 / 2;
 
 /***** units are nanoseconds ****/
 static double shift = 0.;
-double tResolution = 11.43; // 11.43; // base on fit to singlet level 1 Nov 11;
+double tResolution = 11.43;
+double tResolutionLevel[NLEVEL] = {10.57, 11.43, 10.81, 10.43, 10., 10., 10.}; // 11.43; // base on fit to singlet level 1 Nov 11;
 // static double tResolution = 20.0;
 /* old consants used in old light model calcLightComponents */
 static double tSinglet0 = 7.0;
@@ -106,7 +112,7 @@ static double CConstantDefault = 0.1936;
 *****/
 
 /**** absprption model Doug Oct. 6 2026 with PPM_MOLAR
-    static double lambda1ConstDefault = 9.20;    // cm at 0.1 PPM_MOLAR
+    static doubl lambda1ConstDefault = 9.20;    // cm at 0.1 PPM_MOLAR
     static double lambda2ConstDefault = 57.96;   // cm at 0.1 PPM_MOLAR
     static double lambda3ConstDefault = 4391.16; // cm at 0.1 PPM_MOLAR
     static double AConstantDefault = 0.3720;
@@ -140,11 +146,41 @@ Electron transport and electron–ion recombination in liquid argon simulation b
 // static double trecomb = 2.976081E-03; // ns
 // NOT USING THIS
 
-/* new model constants */
+/* optimal model constants  Dec 4 2026 */
+/*
+# chi2 = 3.80904e+06   valid = True
+# parameter                 value           error
+NTotal                    1730.15         6.33479
+t_start                    1491.7       0.0658943
+dt_per_10cm               13.4651       0.0384579
+sigma_smear               10.9991       0.0668682
+R_singlet_triplet         0.28582      0.00284064
+taut                         1250            12.5
+tauquench                  2489.7         7.65536
+f_nbrs                  0.0927474     0.000503337
+f_recomb                  0.26274      0.00055746
+tau_ds                     347.99        0.784167
+f_recomb_vuv             0.784059      0.00154376
+f_vis_slow            3.57281e-13     4.01601e-05
+f_ir_xe_S                 1.80035       0.0328552
+f_ir_xe_M                0.729178      0.00215235
+K_xe_ir                    0.0001           1e-06
+c_geo_abs                 7.58956       0.0185779
+c_geo_bulk                1.04809      0.00427602
+taumix_S                  47.5633        0.199017
+b_rad                    0.468623      0.00135991
+Dab_e5                   0.838859     0.000511917
+tauquenchmix              1722.12          4.5103
+eff_X                     3.03648      0.00464605
+scale_10                        1            0.01
+scale_20                  1.05839      0.00112903
+scale_30                 0.913617      0.00112419
+*/
+
 /*taus*/
 static double tausConstant = 4;
 /*taut*/
-static double tautConstant = 1184;
+static double tautConstant = 1250;
 /*taudx_S*/
 static double taudx_SConstant = 50.0;
 /*taudx_T*/
@@ -153,12 +189,17 @@ static double taudx_TConstant = 3000.0;
 static double taudx_XConstant = 800.0;
 /*taudn*/
 static double taudnConstant = inf;
+// Minuit can't bound a parameter whose default/step/limits all come out inf
+// (confirmed: "UPPER AND LOWER LIMITS EQUAL" -> parameter silently undefined),
+// so the TAUDN fit parameter starts from this large-but-finite stand-in for
+// "no nitrogen quenching" instead of taudnConstant itself.
+static double taudnParDefault = 1.0E6;
 /*tauquench*/
-static double tauquenchConstant = 2250;
+static double tauquenchConstant = 2489.7;
 /*tauquenchmix*/
-static double tauquenchmixConstant = 3200;
+static double tauquenchmixConstant = 1722.12;
 /*taumix_S*/
-static double taumix_SConstant = 35.0;
+static double taumix_SConstant = 47.5633;
 /*taumix_T*/
 static double taumix_TConstant = 4700.0;
 /*taumix_R*/
@@ -180,6 +221,9 @@ double tauMixT;
 double tauMixR;
 double bRad;
 double tauQuenchMix;
+double tauDxS;
+double tauDxT;
+double tauDn;
 double k_rec = 1.0 / 36.0;
 
 static double lpar[NPARS];       // pass parameters to light model
@@ -386,7 +430,6 @@ static std::vector<double> GenerateEmissionSpectrum(const std::vector<double> &w
 }
 
 bool geoVersionOld = false;
-
 static double distanceLevel[NLEVEL];
 static void setDistanceLevels()
 {
@@ -423,6 +466,10 @@ static void setParNames() //
   lparNames[TAUMIXR] = TString("tauMixR");
   lparNames[BRAD] = TString("bRad");
   lparNames[TAUQUECHMIX] = TString("tauQenchMix");
+  lparNames[TAUDXS] = TString("tauDxS");
+  lparNames[TAUDXT] = TString("tauDxT");
+  lparNames[TAUDN] = TString("tauDn");
+  lparNames[THETRIGGERTIME] = TString("theTriggerTime");
   lparNames[THELEVEL] = TString("theLevel");
 }
 static void setCompNames() //
@@ -447,6 +494,10 @@ static void fillDefaultParameters(double ppm = 0.01, int theLevel = -1)
   lpar[TAUMIXR] = taumix_RConstant;
   lpar[BRAD] = b_radConstant;
   lpar[TAUQUECHMIX] = tauquenchmixConstant;
+  lpar[TAUDXS] = taudx_SConstant;
+  lpar[TAUDXT] = taudx_TConstant;
+  lpar[TAUDN] = taudnParDefault;
+  lpar[THETRIGGERTIME] = double(nominalTrigger);
   lpar[THELEVEL] = double(theLevel); // fit all levels by default
 
   // push the defaults into gMinuit too, if it has been created yet (setupMinuit()
@@ -663,7 +714,8 @@ static double effGeoFunc(int ichan)
   */
   int ilevel = getLevel(ichan);
   double aPmt = TMath::Pi() / 4.0 * pow(6.4, 2); // R11410-20  Effective area : 64 mm dia
-  double a = pow(0.6, 2.);
+  // divide by fill facgtor
+  double a = pow(0.6, 2.) * fillFactor; // 6.0 mm x 6.0 mm
   if (ichan == 12)
     a = aPmt;
 
@@ -956,7 +1008,7 @@ static void printModel()
     double ppm = max(1.0E-9, lpar[PPM]);
     double dist = 10.0; // representative distance (cm)
     double ab = Absorption(ppm, dist);
-    LArRates r = RatesFromTaus(/*taus*/ tausConstant, /*taut*/ lpar[TAUT], /*taudx_S*/ taudx_SConstant, /*taudx_T*/ taudx_TConstant, /*taudx_X*/ taudx_XConstant, /*taudn*/ taudnConstant, /*tauquench*/ lpar[TAUQUENCH], /*tauquenchmix*/ lpar[TAUQUECHMIX], /*taumix_S*/ lpar[TAUMIXS], /*taumix_T*/ lpar[TAUMIXT], /*taumix_R*/ lpar[TAUMIXR], tauxConstant, /*k_rec*/ k_recConstant, /*Absorb*/ ab, /*b_rad*/ lpar[BRAD]);
+    LArRates r = RatesFromTaus(/*taus*/ tausConstant, /*taut*/ lpar[TAUT], /*taudx_S*/ lpar[TAUDXS], /*taudx_T*/ lpar[TAUDXT], /*taudx_X*/ taudx_XConstant, /*taudn*/ lpar[TAUDN], /*tauquench*/ lpar[TAUQUENCH], /*tauquenchmix*/ lpar[TAUQUECHMIX], /*taumix_S*/ lpar[TAUMIXS], /*taumix_T*/ lpar[TAUMIXT], /*taumix_R*/ lpar[TAUMIXR], tauxConstant, /*k_rec*/ k_recConstant, /*Absorb*/ ab, /*b_rad*/ lpar[BRAD]);
     printf(" \n >>> printModel RatesFromTaus (ppm %.4f, dist %.1f cm, Absorb %.4E) <<< \n", ppm, dist, ab);
     printf("\t  lS %.4E  lT %.4E  lMS %.4E  lMT %.4E  lX %.4E\n", r.lS, r.lT, r.lMS, r.lMT, r.lX);
     printf("\t  aSS %.4E  aTS %.4E  aST %.4E  aTT %.4E\n", r.aSS, r.aTS, r.aST, r.aTT);
@@ -1096,8 +1148,11 @@ void fcn(Int_t &npar, Double_t *gin, Double_t &f, Double_t *par, Int_t iflag)
     tauMixR = par[TAUMIXR];
     bRad = par[BRAD];
     tauQuenchMix = par[TAUQUECHMIX];
+    tauDxS = par[TAUDXS];
+    tauDxT = par[TAUDXT];
+    tauDn = par[TAUDN];
 
-    LArRates larRates = RatesFromTaus(/*taus*/ tausConstant, /*taut*/ tTriplet, /*taudx_S*/ taudx_SConstant, /*taudx_T*/ taudx_TConstant, /*taudx_X*/ taudx_XConstant, /*taudn*/ taudnConstant, /*tauquench*/ tauQuench, /*tauquenchmix*/ tauQuenchMix, /*taumix_S*/ tauMixS, /*taumix_T*/ tauMixT, /*taumix_R*/ tauMixR, tauxConstant, /*k_rec*/ k_recConstant, /*Absorb*/ ab, /*b_rad*/ bRad);
+    LArRates larRates = RatesFromTaus(/*taus*/ tausConstant, /*taut*/ tTriplet, /*taudx_S*/ tauDxS, /*taudx_T*/ tauDxT, /*taudx_X*/ taudx_XConstant, /*taudn*/ tauDn, /*tauquench*/ tauQuench, /*tauquenchmix*/ tauQuenchMix, /*taumix_S*/ tauMixS, /*taumix_T*/ tauMixT, /*taumix_R*/ tauMixR, tauxConstant, /*k_rec*/ k_recConstant, /*Absorb*/ ab, /*b_rad*/ bRad);
 
     /* geometric efficiencies
     double fourPi = 2. * TMath::TwoPi();
@@ -1132,8 +1187,8 @@ void fcn(Int_t &npar, Double_t *gin, Double_t &f, Double_t *par, Int_t iflag)
       // already thought ~388 ns had elapsed -- many e-foldings past the ~4 ns
       // singlet lifetime, making every light.S/T component numerically zero
       // across the whole fit range.
-      double xTrigger = double(nominalTrigger);                                       // in samples/
-      const double lightShiftNs = -42. * bw;                                          // shift entire light curve 40 samples in the negative direction
+      double xTrigger = par[THETRIGGERTIME];                                          // in samples/
+      const double lightShiftNs = 0;                                                  //-42. * bw;                                                                      // shift entire light curve 40 samples in the negative direction
       double x = (double(j) - xTrigger + 0.5) * bw - 7. * tResolution - lightShiftNs; // ns since trigger
 
       // model emission components (singlet, triplet, mixedSinglet, mixedTriplet, xenon, visible/recomb),

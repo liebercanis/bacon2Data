@@ -21,7 +21,8 @@
 #include "triggerPeakFit.hh"
 #include "TReadGains.hxx"
 #include "TMinuit.h"
-#include "modelAllFit.hh"
+// frozen copy of modelAllFit.hh at 7474a15 (Oct 20 2026); later versions drop parameters used here
+#include "modelAllFitSim.hh"
 #include "failCodes.hh"
 
 std::string sdate;

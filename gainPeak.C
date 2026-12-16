@@ -341,9 +341,9 @@ void gainPeak(int theChan = 13) // default all
     findAndFitPeaks(i);
     fout->Add(hlist[i]);
 
-    printf(" FFFFFFF fit for channel %i n= %lu \n", i, fFitADC.size());
+    printf("START fit for channel %i n= %lu \n", i, fFitADC.size());
     for (unsigned long j = 0; j < fFitADC.size(); ++j)
-      printf("  FFFFFF point %lu  ADC %.2f +/- %.2f  y %.2f\n",
+      printf("\t  point %lu  ADC %.2f +/- %.2f  y %.2f\n",
              j, fFitADC[j], fFitADCError[j], fFitADCY[j]);
 
     if (fFitADC.size() < 1)
@@ -352,6 +352,9 @@ void gainPeak(int theChan = 13) // default all
     doFit = true;
     if (fFitADC.size() < 2)
       doFit = false;
+
+    // false always for now
+    // doFit = false;
 
     if (doFit)
     {

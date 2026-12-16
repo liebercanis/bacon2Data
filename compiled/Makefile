@@ -57,22 +57,18 @@ endif
 
 all: summary anacg btbSim postAna
 
-sis: sis.cc
-	$(CPP) $< $(LIBS)  -o $@
+#sis: sis.cc
+#	$(CPP) $< $(LIBS)  -o $@
 
-btbSim: btbSim.cc triggerPeakFit.hh modelAllFit.hh distanceLevels.hh
-	$(CPP) $< $(LIBS)  -o $@
-
-btbSim5: btbSim5.cc triggerPeakFit.hh modelAllFit.hh distanceLevels.hh
+btbSim: btbSim.cc triggerPeakFit.hh modelAllFitSim.hh distanceLevels.hh
 	$(CPP) $< $(LIBS)  -o $@
 
 
+#build: build.cc
+#	$(CPP) $< $(LIBS)  -o $@
 
-build: build.cc
-	$(CPP) $< $(LIBS)  -o $@
-
-convertRaw: convertRaw.cc
-	$(CPP) $< $(LIBS)  -o $@
+#convertRaw: convertRaw.cc
+#	$(CPP) $< $(LIBS)  -o $@
 
 postAna: postAna.cc 
 	@echo "compile postAna after pulse finding analysis"	

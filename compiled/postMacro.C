@@ -80,7 +80,7 @@ void getOtherEffCorrections(bool isSimulation = false)
     for (int i = 0; i < 13; ++i)
     {
         double dist = distanceLevel[getLevel(i)];
-        double abs = Absorbtion(ppm, dist);
+        double abs = Absorption(ppm, dist);
         absorptionFactor.push_back(1 - abs);
     }
 }
@@ -88,7 +88,8 @@ void getOtherEffCorrections(bool isSimulation = false)
 void makeEffNorm(int i)
 {
     double baseline = hnorm[i]->Integral(0, 600) / 600.; // sum bin range
-    double corr = 1. / relativeEff[i] / effGeoFunc(i) / rayleighAtten[i] / absorptionFactor[i];
+    // double corr = 1. / relativeEff[i] / effGeoFunc(i) / rayleighAtten[i] / absorptionFactor[i];
+    double corr = 1. / relativeEff[i] / effGeoFunc(i);
     printf("chan%i  integral %.3E base %.3E geo %.3E abs %.3E corr %.3E \n", i, hnorm[i]->Integral(), baseline, effGeoFunc(i), absorptionFactor[i], corr);
     hGeoNorm[i] = (TH1D *)hnorm[i]->Clone(Form("GeoNormChan%i", i));
     hRayleighNorm[i] = (TH1D *)hnorm[i]->Clone(Form("RayleighNormChan%i", i));
@@ -585,7 +586,7 @@ normFactor[7] = 9.96E2;
     fout->Append(gNormFactor);
 
     for (unsigned ichan = 0; ichan < 13; ++ichan)
-        printf("relativeNorm[%u]=1.0+%f;\n", ichan, relativeNorm[ichan]);
+        printf("relativeNorm[%u]=%f;\n", ichan, relativeNorm[ichan]);
 
     fout->Write();
     //

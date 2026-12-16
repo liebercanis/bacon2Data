@@ -15,7 +15,6 @@
 #include "TGraph.h"
 #include "TMinuit.h"
 #include "TLatex.h"
-#include "distanceLevels.hh"
 #include "modelAllFit.hh"
 
 // ============================================================================
@@ -40,17 +39,14 @@ std::vector<TH1D *> hModelFullWaves;         /// full waveforms per channel
 std::vector<std::vector<TH1D *>> hCompWaves; ///< Component waveforms per channel and component type
 std::vector<double> totalIntegral;           // channel, integral of light curve
 double lightNorm;                            // normalization of fit
+int fitLevel;
 
 // ============================================================================
 //  ANALYSIS PARAMETERS
 // ============================================================================
-int nominalTrigger = 729;  ///< Expected trigger timing bin
 double singletStart = 700; ///< Singlet scintillation region start [ns]
 double singletEnd = 750;   ///< Singlet scintillation region end [ns]
 double theTrigStart = 0;
-
-static Double_t vstart[NPARS]; ///< Starting parameter values for Minuit minimization
-static Double_t step[NPARS];   ///< Step sizes for Minuit parameter exploration
 
 /// Plotting colors for each detector channel visualization
 int colors[NCHAN] = {kRed, kGreen, kBlue, kBlue + 3, kMagenta, kCyan, kOrange, kSpring, kTeal, kAzure, kViolet, kPink, kGray};
@@ -67,7 +63,7 @@ int colors[NCHAN] = {kRed, kGreen, kBlue, kBlue + 3, kMagenta, kCyan, kOrange, k
 double doChsiq(int ic)
 {
   TH1D *hdata = hnorm[ic];
-  TH1D *hmodel = hffit[ic];
+  TH1D *hmodel = hfitModel[ic];
 
   double xval = 0;
   double mean = 0;
@@ -143,14 +139,14 @@ TCanvas *makeCanFitOne(int i, int theFileNumber)
   canName.Form("corLightCan%iFile%i", i, theFileNumber);
   printf(" makeCanFitOne chan %i %s \n", i, canName.Data());
   TCanvas *can = new TCanvas(canName, canName);
-  hnorm[i]->GetXaxis()->SetRangeUser(1000, 7500);
+  hlevel[i]->GetXaxis()->SetRangeUser(1000, 7500);
   hfitModel[i]->GetXaxis()->SetRangeUser(1000, 7500);
   // hnorm[i]->GetYaxis()->SetRangeUser(.1, 5.);
   //   hfitModel[i]->GetYaxis()->SetRangeUser(.1, 5.);
   hfitModel[i]->SetLineWidth(2);
   hfitModel[i]->SetLineColor(kBlack);
   gPad->SetLogy();
-  hnorm[i]->Draw("HIST");
+  hlevel[i]->Draw("HIST");
   hfitModel[i]->Draw("HISTSAME");
   // can->BuildLegend();
   gStyle->SetOptStat(0);
@@ -238,7 +234,7 @@ void fillLateBkg()
 TGraph *myScan(int thePar, double xlow, double xhigh)
 {
   printf("myScan par %i from %E to %E \n", thePar, xlow, xhigh);
-  int maxPoints = 1000;
+  int maxPoints = 10;
   std::vector<double> xval;
   std::vector<double> yval;
 
@@ -277,7 +273,7 @@ TGraph *myScan(int thePar, double xlow, double xhigh)
 TGraph *parameterScan(int thePar)
 {
   printf("parameterScan of %s min %f \n", lparNames[thePar].Data(), lpar[thePar]);
-  TGraph *graph = myScan(thePar, 0.1 * vstart[thePar], 30. * vstart[thePar]);
+  TGraph *graph = myScan(thePar, 0.1 * lpar[thePar], 30. * lpar[thePar]);
   graph->SetName(Form("ScanPar%i", thePar));
   graph->SetTitle(Form("ScanPar%i %s", thePar, lparNames[thePar].Data()));
   graph->GetYaxis()->SetTitle("FCN likelihood value");
@@ -343,8 +339,14 @@ void getCurves()
       printf("getCurves: %s integral %f \n", h->GetName(), h->Integral());
       fout->Append(h);
     }
+    if (name.Contains("levelCurve"))
+    {
+      hlevel.push_back(h);
+      printf("getCurves: %s integral %f \n", h->GetName(), h->Integral());
+      fout->Append(h);
+    }
   }
-  printf("getCurves: %lu GeoNorm  %lu effNorm histograms\n", hcurve.size(), hnorm.size());
+  printf("getCurves: norm by channel  %lu  level curves %lu\n", hnorm.size(), hlevel.size());
 }
 
 /**
@@ -420,8 +422,15 @@ bool openFile(TString fileName)
  * @param theFitLevel Channel index to fit. Use -1 to simultaneously fit all 12 PMT channels.
  *                     This enables global optimization of parameters shared across detectors.
  */
-void tbFit(int theFitLevel = 0, int theFileNumber = 0)
+void tbFit(int theFitLevel = -1, int theFileNumber = 0)
 {
+  // Initialize model parameters and optical properties from modelAllFit.hh
+  // ============================================================================
+  //  MINUIT OPTIMIZER INITIALIZATION
+  // ============================================================================
+  // Create Minuit minimizer with NPARS parameters
+  fitLevel = theFitLevel;
+  setupMinuit();
 
   hCompWaves.resize(NCHAN);
   hModelFullWaves.resize(NCHAN);
@@ -473,6 +482,7 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   // ============================================================================
   //  ANALYSIS CONFIGURATION
   // ============================================================================
+  printf("\t number of file %li lambda1Constant = %.3E\n", ppmFile.size(), lpar[LAMBDA1CONST]);
   double dopant = ppmFile[theFileNumber]; ///< Dopant concentration [PPM]
   printf("tbFit: analyzing file %s with dopant %.3f PPM\n", inputFile.Data(), dopant);
 
@@ -494,24 +504,18 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   else
     printf("NEW level distances 0 = %.3f 1= %.3f 2= %.3f 3 %.3f 4 %.3f \n", distanceLevel[0], distanceLevel[1], distanceLevel[2], distanceLevel[3], distanceLevel[4]);
 
-  // Initialize model parameters and optical properties from modelAllFit.hh
-  setupModelAllFit();
-
   // ============================================================================
   //  DATA LOADING AND PREPROCESSING
   // ============================================================================
-  // Load all detector waveforms from input file hcurve and hnorm === hcurve is used for fit
+  // Load all detector waveforms from input file hcurve and hlevel === hcurve is used for fit
   getCurves();
-  printf("got curves %lu \n", hnorm.size());
-  sumCurvesToLevels(hnorm, hlevel);
-  fout->Write();
-  return;
+  printf("got curves %lu \n", hlevel.size());
 
-  for (unsigned i = 0; i < hnorm.size(); ++i)
+  for (unsigned i = 0; i < hlevel.size(); ++i)
   {
     /* scale singlet model graph */
-    printf("%i hist %s\n", i, hnorm[i]->GetName());
-    totalIntegral[i] = hnorm[i]->Integral(0, 15000 / 2);
+    printf("%i hist %s\n", i, hlevel[i]->GetName());
+    totalIntegral[i] = hlevel[i]->Integral(0, 15000 / 2);
   }
 
   // Extract and characterize late-time background for each channel
@@ -543,13 +547,6 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
     }
   }
 
-  // ============================================================================
-  //  MINUIT OPTIMIZER INITIALIZATION
-  // ============================================================================
-  // Create Minuit minimizer with NPARS parameters
-  TMinuit *gMinuit = new TMinuit(NPARS);
-  gMinuit->SetFCN(fcn); // Set likelihood function pointer
-
   double currentValue;
   double currentError;
 
@@ -560,48 +557,11 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   arglist[0] = 0.5; // for likelihood up from minimum for 1 sigma errors
   gMinuit->mnexcm("SET ERR", arglist, 1, ierflg);
 
-  // ============================================================================
-  //  FIT PARAMETER INITIALIZATION
-  // ============================================================================
-  printf("using max bin chan 9 for trigstart %f\n", 2. * hnorm[9]->GetMaximumBin());
-  theTrigStart = 2. * hnorm[9]->GetMaximumBin() - 10. * tResolution; ///< Trigger timing offse
-
-  printf("trigstart %f\n", theTrigStart);
-  // Set initial guesses for all fit parameters
-  vstart[NORM] = startNorm;         ///< Photon yield per event
-  vstart[TRIGSTART] = theTrigStart; ///< Trigger timing offset
-  // for Gamma I_s/I_t=0.3
-  vstart[SFRAC] = 0.23;                      ///< Singlet fraction (ref: Segretto 2021)
-  vstart[PPM] = dopant;                      ///< Dopant concentration
-  vstart[TAU3] = tTriplet0;                  ///< Triplet decay time
-  vstart[TAUM] = 4700.0;                     ///< Mixed component decay time
-  vstart[BKGCONST] = backgroundConstDefault; ///< Constant background rate
-  vstart[KXCONST] = 1.0;                     ///< Rate of transfer to mixed state
-  // radiative
-  vstart[R2CONST] = r2ConstDefault;
-  vstart[R3CONST] = r3ConstDefault;
-  vstart[C1CONST] = C1ConstDefault;
-  vstart[LAMBDA1CONST] = lambda1ConstDefault;
-
-  vstart[THELEVEL] = theFitLevel; ///< Channel selection flag
-  printf("starting parameter values \n");
-  for (int ip = 0; ip < NPARS; ++ip)
-    printf(" par %i %s start val %.3f \n", ip, lparNames[ip].Data(), vstart[ip]);
-
-  // copy into Minuit
-  /* have to put some errors here otherwise it will be constant*/
-  for (unsigned j = 0; j < NPARS; ++j)
-  {
-    step[j] = 1.E-6 * vstart[j];
-    gMinuit->mnparm(j, lparNames[j].Data(), vstart[j], step[j], 0.1 * vstart[j], 10. * vstart[j], ierflg);
-    lpar[j] = vstart[j];
-  }
-
   // set resolution
-  if (vstart[PPM] > 25.0)
+  if (lpar[PPM] > 25.0)
   {
     tResolution = 34.4;
-    printf(" ppm %f tResolution %f .... \n", vstart[PPM], tResolution);
+    printf(" ppm %f tResolution %f .... \n", lpar[PPM], tResolution);
   }
 
   // ============================================================================
@@ -609,115 +569,70 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   // ============================================================================
   // Fix parameters that are held constant during minimization
   // Note: Minuit uses 1-based indexing for parameters (adds 1 to C++ indices)
-
   // fix channel
-  arglist[0] = THELEVEL + 1; // channel
-  printf("\t fix THELEVEL %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
+  // fill fixPar before call to fillDefaultParameters() to avoid overwriting fixed parameters
+  // setup fixed parameters for Minuit and define
 
-  arglist[0] = TRIGSTART + 1; // trigger
-  printf("\t fix TRIGSTART %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-  // arglist[1] = 1.0 * vstart[TRIGSTART]; // low
-  // arglist[2] = 10. * vstart[TRIGSTART]; // high
-  //  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+  fixPar[PPM] = false;
+  fixPar[NORM] = false;
+  fixPar[TAUT] = false;
+  fixPar[TAUQUENCH] = false;
+  fixPar[TAUDXS] = false;
+  fixPar[TAUDXT] = false;
 
-  arglist[0] = BKGCONST + 1; // par
-  // gMinuit->mnexcm("FIX BKGCONST", arglist, 1, ierflg);
-  arglist[1] = 1.E-1 * vstart[BKGCONST]; // low
-  arglist[2] = 1.E1 * vstart[BKGCONST];  // high
-  printf("\t FIX BKGCONST %.0f from %.3E to %.3E \n", arglist[0], arglist[1], arglist[2]);
-  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+  fillDefaultParameters(dopant, theFitLevel);
 
-  bool floatBACK = false;
-  if (floatBACK)
-  {
-    printf("\t set limits PPPM par %.0f default %.3E from %.3E to %.3E \n", arglist[0], vstart[BKGCONST], arglist[1], arglist[2]);
-    gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  }
-  else
-  {
-    printf("\t fix BACKGROUND par %.0f val %.3E \n", arglist[0], vstart[BKGCONST]);
-    gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-  }
-
-  arglist[0] = R2CONST + 1; // par
-  printf("\t fix R2ONST %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX R2CONST", arglist, 1, ierflg);
-
-  arglist[0] = R3CONST + 1; // par
-  printf("\t fix R3ONST %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX R3CONST", arglist, 1, ierflg);
-
-  arglist[0] = C1CONST + 1;             // par
-  arglist[1] = 1.E-1 * vstart[C1CONST]; // low
-  arglist[2] = 1.E4 * vstart[C1CONST];  // high
-  printf("\t FIX C1CONST %.0f from %.3E to %.3E \n", arglist[0], arglist[1], arglist[2]);
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  gMinuit->mnexcm("FIX C1CONST", arglist, 1, ierflg);
-
-  arglist[0] = KXCONST + 1; // par
-  printf("\t FIX KXCONST %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-  // arglist[1] = 1.E-1 * vstart[KXCONST]; // low
-  // arglist[2] = 1.E4 * vstart[KXCONST];  // high
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  //  arglist[0] = SFRAC + 1; // kp
-  //  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-
-  // Set bounds for variable parameters to restrict optimization domain
-  arglist[0] = NORM + 1;            // par
-  arglist[1] = 0.01 * vstart[NORM]; // low
-  arglist[2] = 10. * vstart[NORM];  // high
-  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  printf("\t set LIM  %.0f \n", arglist[0]);
-  // gMinuit->mnexcm("FIX", arglist, 3, ierflg);
-
-  arglist[0] = SFRAC + 1;     // par
-  arglist[1] = vstart[SFRAC]; // low
-  arglist[2] = vstart[SFRAC];
-  printf("\t FIX SFRAC %.0f \n", arglist[0]);
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
+  double thisTriggerTime = hlevel[0]->GetMaximumBin();
 
   // set limits ... here par starts with 1 so add 1
-  arglist[0] = TAU3 + 1;         // par
-  arglist[1] = 0.01 * tTriplet0; // low
-  arglist[2] = 2.0 * tTriplet0;  // high
+  arglist[0] = thisTriggerTime; // par
+  arglist[1] = -100;            // low
+  arglist[2] = 100.0;           // high
+  printf("\t set theTriggerTime %.0f \n", arglist[0]);
   // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  printf("\t fix TAU3 %.0f \n", arglist[0]);
   gMinuit->mnexcm("FIX", arglist, 1, ierflg);
 
   // set limits ... here par starts with 1 so add 1
   arglist[0] = PPM + 1; // par
-  arglist[1] = 1.0E-9;  // low
-  arglist[2] = 100.0;   // high
-  bool floatPPM = true;
-  if (floatPPM)
-  {
-    printf("\t set limits PPPM par %.0f default %.3E from %.3E to %.3E \n", arglist[0], vstart[PPM], arglist[1], arglist[2]);
-    gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  }
-  else
-  {
-    printf("\t fix PPM par %.0f val %.3E \n", arglist[0], vstart[PPM]);
-    gMinuit->mnexcm("FIX", arglist, 1, ierflg);
-  }
+  arglist[1] = 0.0;     // low
+  arglist[2] = 50.0;    // high
+  printf("\t set PPM %.0f \n", arglist[0]);
+  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+  // gMinuit->mnexcm("FIX", arglist, 1, ierflg);
 
-  arglist[0] = TAUM + 1;     // par tau mixed
-  arglist[1] = 0.01 * tMix0; // low
-  arglist[2] = 10. * tMix0;  // high
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  printf("\t fix TAUM %.0f \n", arglist[0]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
+  // Set bounds for variable parameters to restrict optimization domain
+  arglist[0] = NORM + 1;          // par
+  arglist[1] = 0.01 * lpar[NORM]; // low
+  arglist[2] = 10. * lpar[NORM];  // high
+  printf("\t limit NORM %.0f \n", arglist[0]);
+  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+  // gMinuit->mnexcm("FIX", arglist, 3, ierflg);
 
-  arglist[0] = LAMBDA1CONST + 1;           // par tau mixed
-  arglist[1] = 0.1 * lambda1ConstDefault;  // low
-  arglist[2] = 1.E9 * lambda1ConstDefault; // high
-  // printf("\t set LIM ABSORB1 %.0f from %.3E to %.3E\n", arglist[0], arglist[1], arglist[2]);
-  // gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
-  // printf("\t set limit ABSORB1 param %.0f starting %.3E from %.3E to %.3E\n", arglist[0], absorb1ConstDefault, arglist[1], arglist[2]);
-  gMinuit->mnexcm("FIX", arglist, 1, ierflg);
+  // set limits ... here par starts with 1 so add 1
+  arglist[0] = TAUT + 1;             // par
+  arglist[1] = 0.01 * tautConstant;  // low
+  arglist[2] = 100.0 * tautConstant; // high
+  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+
+  // set limits ... here par starts with 1 so add 1
+  arglist[0] = TAUQUENCH + 1;             // par
+  arglist[1] = 0.01 * tauquenchConstant;  // low
+  arglist[2] = 100.0 * tauquenchConstant; // high
+  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+
+  // set limits ... here par starts with 1 so add 1
+  arglist[0] = TAUDXS + 1;              // par
+  arglist[1] = 0.01 * taudx_SConstant;  // low
+  arglist[2] = 100.0 * taudx_SConstant; // high
+  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+
+  // set limits ... here par starts with 1 so add 1
+  arglist[0] = TAUDXT + 1;              // par
+  arglist[1] = 0.01 * taudx_TConstant;  // low
+  arglist[2] = 100.0 * taudx_TConstant; // high
+  gMinuit->mnexcm("SET LIM", arglist, 3, ierflg);
+
+  printModel();
 
   // ============================================================================
   //  VERIFICATION AND MINIMIZATION
@@ -777,7 +692,7 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   //  FITTED WAVEFORM STORAGE AND OUTPUT
   // ============================================================================
   // Allocate histograms for fitted waveforms across all PMT channels
-  hfitModel.resize(NCHANPMT);
+  hfitModel.resize(NLEVEL);
 
   /** get minized parameters */
   for (int i = 0; i < NPARS; ++i)
@@ -792,28 +707,28 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   {
     for (unsigned ilevel = 0; ilevel < NLEVEL; ++ilevel)
     {
-      TH1D *hFit = (TH1D *)hnorm[ilevel]->Clone(Form("fitWaveFitLevel%i", ilevel));
+      TH1D *hFit = (TH1D *)hlevel[ilevel]->Clone(Form("fitWaveFitLevel%i", ilevel));
       hFit->Reset("ICES");
       hFit->SetTitle((Form("fitWaveFitLevel%i %.3fPPM", ilevel, dopant)));
       hFit->SetMarkerColor(colors[ilevel]);
       hFit->SetLineColor(colors[ilevel]);
       fillFitWave(ilevel, hFit);
-      hfitModel[ilevel] = hFit;
       hModelFullWaves[ilevel] = hFit;
+      hfitModel[ilevel] = hFit;
     }
   }
-  else // only 1 channel
+  else // only 1 level
   {
     printf("tbFit: filling fitWave for channel %i \n", theFitLevel);
-    TH1D *hFit = (TH1D *)hnorm[theFitLevel]->Clone(Form("fitWaveFitChan%i", theFitLevel));
+    TH1D *hFit = (TH1D *)hlevel[theFitLevel]->Clone(Form("fitWaveFitChan%i", theFitLevel));
     hFit->Reset("ICES");
     hFit->SetTitle((Form("fitWaveFitChan%i %.3fPPM", theFitLevel, dopant)));
 
     hFit->SetMarkerColor(colors[theFitLevel]);
     hFit->SetLineColor(colors[theFitLevel]);
-    hfitModel[theFitLevel] = hFit;
     fillFitWave(theFitLevel, hFit);
     hModelFullWaves[theFitLevel] = hFit;
+    hfitModel[theFitLevel] = hFit;
   }
 
   // Create subdirectory in output file for component decomposition histograms
@@ -823,7 +738,7 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   // Store individual component contributions (singlet, triplet, mixed) for each channel
   if (theFitLevel < 0)
   {
-    for (unsigned ilevel = 0; ilevel < NSIPMLEVELS; ++ilevel)
+    for (unsigned ilevel = 0; ilevel < NLEVEL; ++ilevel)
     {
       for (int icomp = 0; icomp < NUMCOMP; ++icomp)
       {
@@ -832,6 +747,7 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
         hFit->SetTitle((Form("fit%sLevel%i %.3fPPM", compNames[icomp].Data(), ilevel, dopant)));
         hFit->SetLineColor(colors[ilevel]);
         fillCompWave(ilevel, icomp, hFit); // only need one of these
+        hCompWaves[ilevel].push_back(hFit);
       }
     }
   }
@@ -839,11 +755,12 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   {
     for (int icomp = 0; icomp < NUMCOMP; ++icomp)
     {
-      TH1D *hFit = (TH1D *)hnorm[theFitLevel]->Clone(Form("fit%sChan%i", compNames[icomp].Data(), theFitLevel));
+      TH1D *hFit = (TH1D *)hlevel[theFitLevel]->Clone(Form("fit%sChan%i", compNames[icomp].Data(), theFitLevel));
       hFit->Reset("ICES");
       hFit->SetTitle((Form("fit%sChan%i %.3fPPM", compNames[icomp].Data(), theFitLevel, dopant)));
       hFit->SetLineColor(colors[theFitLevel]);
       fillCompWave(theFitLevel, icomp, hFit);
+      hCompWaves[theFitLevel].push_back(hFit);
     }
   }
   fout->cd(); // leave the "components" subdirectory, everything below belongs at top level
@@ -866,18 +783,14 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   printf("scan parameter %i %s from %f to %f \n", thePar, lparNames[thePar].Data(), 0.001 * lpar[thePar], 100. * lpar[thePar]);
   parameterScan(thePar);
 
-  thePar = KXCONST;
-  // printf("scan parameter %i %s from %f to %f \n", thePar, lparNames[thePar].Data(), 0.001 * lpar[thePar], 100. * lpar[thePar]);
-  // parameterScan(thePar);
-
   if (theFitLevel < 0)
   {
-    makeCanFit(0, 2, TString(Form("canFitLevel0File%i", theFileNumber)));
-    makeCanFit(3, 5, TString(Form("canFitLevel1File%i", theFileNumber)));
-    makeCanFit(6, 8, TString(Form("canFitLevel2File%i", theFileNumber)));
+    makeCanFitOne(1, theFileNumber);
+    makeCanFitOne(2, theFileNumber);
+    makeCanFitOne(3, theFileNumber);
 
     if (theFitLevel == -1)
-      makeCanFit(9, 11, TString(Form("canFitTrigFile%i", theFileNumber)));
+      makeCanFitOne(0, theFileNumber);
   }
   else
     makeCanFitOne(theFitLevel, theFileNumber);
@@ -888,10 +801,9 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   // Compute and report reduced chi-squared for each non-flagged channel
   if (theFitLevel < 0)
   {
-    for (unsigned ic = 0; ic < NCHANPMT; ++ic)
+    for (unsigned ic = 0; ic < NLEVEL; ++ic)
     {
-      if (!isBadChannel(ic))
-        printf("channel %i chisq/dof %.3E \n", ic, doChsiq(ic));
+      printf("channel %i chisq/dof %.3E \n", ic, doChsiq(ic));
     }
   }
   else
@@ -913,6 +825,37 @@ void tbFit(int theFitLevel = 0, int theFileNumber = 0)
   if (theFitLevel > 0)
     plotComponents(theFileNumber, theFitLevel); // ifile,ichan
   fout->Write();
+  // fout->Write() has already persisted everything on disk. The bug behind
+  // every crash seen in this cleanup path: TList::Clear() (tried earlier)
+  // only removes a list ENTRY -- it does NOT touch the histogram's own
+  // internal fDirectory back-pointer, which still points at fout. Every one
+  // of these histograms is also reachable (and will eventually be deleted)
+  // via the global hnorm/hlevel/.../hCompWaves vectors below, so once fout
+  // is closed/deleted, that dangling fDirectory pointer is exactly what
+  // ROOT's own cleanup (or ours) crashes on later -- at a different spot
+  // each run, since it's really memory corruption, not one fixed line.
+  // TH1::SetDirectory(0) is the correct call: it updates fDirectory itself,
+  // fully detaching the object from file ownership.
+  auto detach = [](TH1D *h)
+  { if (h) h->SetDirectory(nullptr); };
+  for (auto *h : hnorm)
+    detach(h);
+  for (auto *h : hlevel)
+    detach(h);
+  for (auto *h : hcurve)
+    detach(h);
+  for (auto *h : hffit)
+    detach(h);
+  for (auto *h : hmodel)
+    detach(h);
+  for (auto *h : hfitModel)
+    detach(h);
+  for (auto *h : hModelFullWaves)
+    detach(h);
+  for (auto &comps : hCompWaves)
+    for (auto *h : comps)
+      detach(h);
+  // delete fout;
 
   printf("tbFit: finished fit for file %i norm %f \n", theFileNumber, lightNorm);
   for (unsigned ich = 0; ich < totalIntegral.size(); ++ich)
