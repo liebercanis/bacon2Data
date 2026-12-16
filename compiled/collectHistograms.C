@@ -51,7 +51,7 @@ void collectHistograms(TString outName = "collect.root")
     ppmFile.push_back(2.);
     ppmFile.push_back(5.);
     ppmFile.push_back(10.);
-    ppmFile.push_back(1.);
+    ppmFile.push_back(15.);
     ppmFile.push_back(30.);
 
     if (ppmFile.size() != fileList.size())
@@ -135,6 +135,7 @@ void collectHistograms(TString outName = "collect.root")
     if (npzName.EndsWith(".root"))
         npzName.Remove(npzName.Length() - 5);
     npzName += ".npz";
+    // make the np file with collectToNpz.py, which must be in the current directory
     int status = gSystem->Exec(Form("python3 collectToNpz.py \"%s\" \"%s\"", outName.Data(), npzName.Data()));
     if (status != 0)
         printf("collectHistograms: collectToNpz.py failed (status %i), %s not written\n", status, npzName.Data());
