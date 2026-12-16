@@ -369,10 +369,6 @@ int passEventCuts(Long64_t entry)
       // fill histos for each hit move to hear because light is light
       hQPeak[idet]->Fill(thit.qpeak / readGains->sipmPeakGain[idet]);
       hQSum[idet]->Fill(thit.qsum / readGains->sipmSumGain[idet]);
-      // if (idet < 13)
-      //   printf("line 411 event %lld  det %i hit %i startTime %f gain %f qpeak %f qsum %f \n", entry, idet, ihit, thit.startTime, readGains->sipmPeakGain[idet], thit.qpeak, thit.qsum);
-      if (idet < 13) // Assuming you want to fill this histogram for the first 12 detectors
-        ntHitStart->Fill(entry, idet, thit.startTime, thit.qpeak / readGains->sipmPeakGain[idet], thit.qsum / readGains->sipmSumGain[idet]);
     }
   }
   // hOverlapEvent->Fill(triggerSum);
@@ -473,6 +469,16 @@ int passEventCuts(Long64_t entry)
     }
   }
 
+  for (unsigned idet = 0; idet < CHANNELS; ++idet)
+  {
+    // hit loop
+    for (unsigned ihit = 0; ihit < detList[idet]->hits.size(); ++ihit)
+    {
+      TDetHit thit = detList[idet]->hits[ihit];
+      if (idet < 13) // Assuming you want to fill this histogram for the first 12 detectors
+        ntHitStart->Fill(entry, idet, thit.startTime, thit.qpeak / readGains->sipmPeakGain[idet], thit.qsum / readGains->sipmSumGain[idet], passBit);
+    }
+  }
   return passBit;
 }
 
@@ -967,7 +973,7 @@ void post(TString tag)
   }
   fout->cd();
   // trigger info ntuple
-  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime:qpeak:qsum");
+  ntHitStart = new TNtuple("ntHitStart", "hit start", "nev:chan:startTime:qpeak:qsum:passBit");
   ntHitCount = new TNtuple("ntHitCount", "hit count", "file:nev:chan:early:late");
 
   // ntTrig->Fill(double(entry), pmtTotSum, totSum13, triggerSum, qHitFraction[0] + qHitFraction[1] + qHitFraction[2], double(passBit));
