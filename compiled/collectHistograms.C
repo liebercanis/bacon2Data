@@ -73,9 +73,9 @@ void collectHistograms(TString outName = "collect.root")
             continue;
         }
 
-        TString dirName = Form("ppm_%.0E", ppmFile[i]);
+        TString dirName = Form("ppm_%g", ppmFile[i]); // %.0E would turn 15 into 2E+01
         // histogram names carry no file number, so two files with the same ppm
-        // (files 7 and 11 are both ppm 1) get separate directories
+        // would need separate directories
         if (fout->GetDirectory(dirName))
             dirName += Form("_file%u", i);
         TDirectory *dir = fout->mkdir(dirName, Form("%.10g", ppmFile[i])); // title = ppm, read by collectToNpz.py
@@ -136,7 +136,22 @@ void collectHistograms(TString outName = "collect.root")
         npzName.Remove(npzName.Length() - 5);
     npzName += ".npz";
     // make the np file with collectToNpz.py, which must be in the current directory
-    int status = gSystem->Exec(Form("python3 collectToNpz.py \"%s\" \"%s\"", outName.Data(), npzName.Data()));
+    // the first python3 in PATH may not be able to load ROOT, so find one that can
+    TString python;
+    for (TString candidate : {"python3", "/usr/local/bin/python3"})
+    {
+        if (gSystem->Exec(candidate + " -c 'import ROOT, numpy' > /dev/null 2>&1") == 0)
+        {
+            python = candidate;
+            break;
+        }
+    }
+    if (python.IsNull())
+    {
+        printf("collectHistograms: ERROR no python3 with ROOT and numpy, %s NOT updated\n", npzName.Data());
+        return;
+    }
+    int status = gSystem->Exec(Form("%s collectToNpz.py \"%s\" \"%s\"", python.Data(), outName.Data(), npzName.Data()));
     if (status != 0)
-        printf("collectHistograms: collectToNpz.py failed (status %i), %s not written\n", status, npzName.Data());
+        printf("collectHistograms: ERROR collectToNpz.py failed (status %i), %s NOT updated\n", status, npzName.Data());
 }

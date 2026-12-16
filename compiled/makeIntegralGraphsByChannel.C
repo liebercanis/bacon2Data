@@ -6,7 +6,6 @@
 #include "TGraph.h"
 #include "TMultiGraph.h"
 #include "TCanvas.h"
-#include "distanceLevels.hh"
 #include "modelAllFit.hh"
 TFile *fout;
 TString fileName;
@@ -48,7 +47,7 @@ void fitBreiWigner(int ichan, TH1D *h, double &normVal, double &normErr, double 
     meanErr = fbw->GetParError(1);
 }
 
-void makeIntegralGraphs()
+void makeIntegralGraphsByChannel()
 {
 
     int skip = 0;
@@ -79,14 +78,14 @@ void makeIntegralGraphs()
     }
 
     // Initialize model parameters and optical properties from modelAllFit.hh
-    setupModelAllFit();
+    setupMinuit();
 
     // ppm of file
     absorb.resize(ppmFile.size());
     for (int ifile = 0; ifile < ppmFile.size(); ++ifile)
     {
         {
-            for (int ilevel = 0; ilevel < NLEVELS; ++ilevel)
+            for (int ilevel = 0; ilevel < NLEVEL; ++ilevel)
             {
                 absorb[ifile].push_back(Absorption(ppmFile[ifile], distanceLevel[ilevel]));
                 printf("line48  file %i level %i ab %f \n", ifile, ilevel, absorb[ifile].back());
@@ -309,7 +308,7 @@ void makeIntegralGraphs()
     for (unsigned ich = 0; ich < NCHAN; ++ich)
     {
         int ilevel = getLevel(ich);
-        if (ich == 0 || ich == 8 || ich > 11)
+        if (ich == 0 || ich > 7)
             continue;
         singletRelative[ich] = 1. + (singletValByFile[0][ich] - singletAve[ilevel]) / singletAve[ilevel];
         printf("ich %i ilevel %i nlevel %i singletAve %.3E  val %.3E rel %.3E diff %.3E\n", ich, ilevel, nlevel[ilevel], singletAve[ilevel], singletValByFile[0][ich], singletRelative[ich], 1. + (singletValByFile[0][ich] - singletAve[ilevel]) / singletAve[ilevel]);
@@ -330,7 +329,7 @@ void makeIntegralGraphs()
             printf("line93 singletVal ich %i ifile %i val %f \n", ic, ifile, singletVal[ic][ifile]);
         }
     }
-
+    return;
     printf("line95 singlet val size %lu\n", singletVal.size());
 
     lateVal.resize(glate[0]->GetN());           // number of channels
