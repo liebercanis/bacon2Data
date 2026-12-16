@@ -407,7 +407,7 @@ void postMacroAllFile(unsigned theFile = 0)
     ppmFile.push_back(2.);
     ppmFile.push_back(5.);
     ppmFile.push_back(10.);
-    ppmFile.push_back(1.);
+    ppmFile.push_back(15.);
     ppmFile.push_back(30.);
 
     printf("postMacroAll read %lu files \n", fileList.size());
