@@ -366,9 +366,9 @@ int passEventCuts(Long64_t entry)
       if (idet == 11)
         qHitFraction[idet - 9] += thit.qpeak / readGains->sipmPeakGain[idet];
 
-      // fill histos for each hit move to hear because light is light
-      hQPeak[idet]->Fill(thit.qpeak / readGains->sipmPeakGain[idet]);
-      hQSum[idet]->Fill(thit.qsum / readGains->sipmSumGain[idet]);
+      // these are ghe gain histograms!
+      hQPeak[idet]->Fill(thit.qpeak);
+      hQSum[idet]->Fill(thit.qsum);
     }
   }
   // hOverlapEvent->Fill(triggerSum);
