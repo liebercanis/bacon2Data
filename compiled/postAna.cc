@@ -53,7 +53,7 @@ using namespace TMath;
 // class to read and store gains
 TReadGains *readGains;
 TChain *RunTree;
-TFile *fout;
+TFile *fout; //
 bool isSimulation = false;
 bool isLedRun = false;
 double triggerSum;
@@ -132,8 +132,8 @@ std::vector<double> qsumGain; // read from class TReadGain
 double aveGain;
 
 // cut values based on 04_16_2026 revised June 9 2026
-double overlapEventCut = 117; // was 70.;reset Nov 23                           // was 100.;           //         // value normlized to nominalPmtGain
-double cosmicEventCut = 10.;  // 10; // was 140.; // was 150 normalized to nominalGain; //
+double overlapEventCut = 40; // 117;   reset to hGammaPeak Dec 21 2026  gain normalized  // was 70.;reset Nov 23
+double cosmicEventCut = 10.; // 10; // was 140.; // was 150 normalized to nominalGain; //
 
 // pass bit failures hex
 // COSMIC AND GAMMA now refined as cosmicEvent and overlapEvent
@@ -374,8 +374,9 @@ int passEventCuts(Long64_t entry)
   // hOverlapEvent->Fill(triggerSum);
   hGammaPeak->Fill(trigHitSum);
 
-  /// go back to ADC sum
-  if (triggerSum > overlapEventCut)
+  // go to hGammaPeak
+  // if (triggerSum > overlapEventCut)
+  if (trigHitSum > overlapEventCut)
     passBit |= GAMMA;
 
   // normalize qHitFraction to trigSum was a bug in previous version of code
@@ -403,7 +404,7 @@ int passEventCuts(Long64_t entry)
 
   // fill passing gamma peak
   if (passBit == 0)
-    hGammaPeakPass->Fill(triggerSum);
+    hGammaPeakPass->Fill(trigHitSum);
 
   if (multCut)
   {
