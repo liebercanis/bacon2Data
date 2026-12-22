@@ -887,17 +887,6 @@ void loop()
 void post(TString tag)
 {
   vecFail.resize(FAILBITS);
-  /* define cut based on tag nov 23*/
-  overlapEventCut = 117;
-  if (tag.Contains("05_11"))
-    overlapEventCut = 107;
-  if (tag.Contains("05_14"))
-    overlapEventCut = 127;
-  if (tag.Contains("05_26"))
-    overlapEventCut = 147;
-  if (tag.Contains("05_14"))
-    overlapEventCut = 169;
-  /*gains-2024-02-01-17-06.root*/
   printf("MESSAGE line888  in post: tag %s overlapEventCut %f\n", tag.Data(), overlapEventCut);
 
   gStyle->SetOptStat(1001101);
