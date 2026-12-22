@@ -2,7 +2,7 @@
  * @file collectHistograms.C
  * @brief Collect every levelCurve<level>File<i> histogram for each fileList
  *        entry i and write them into collect.root, in a directory
- *        named ppm_<val>, where <val> = ppmFile[i].
+ *        named ppm_<val>, where <val> = ppmFile[i] with '.' -> 'p' (0.01 -> ppm_0p01).
  * @note The levelCurve histograms are not in the post-*.root files themselves;
  *       postMacroAllFile.C writes them to postMacroAllFile<i>.root, where i is
  *       the fileList index. That is where they are read from.
@@ -73,7 +73,8 @@ void collectHistograms(TString outName = "collect.root")
             continue;
         }
 
-        TString dirName = Form("ppm_%g", ppmFile[i]); // %.0E would turn 15 into 2E+01
+        TString dirName = Form("ppm_%g", ppmFile[i]);
+        dirName.ReplaceAll(".", "p"); // 0.01 -> ppm_0p01, same as LAr_fitter_final.py
         // histogram names carry no file number, so two files with the same ppm
         // would need separate directories
         if (fout->GetDirectory(dirName))
@@ -90,21 +91,21 @@ void collectHistograms(TString outName = "collect.root")
             TString name(key->GetName());
             if (!name.Contains("levelCurve"))
                 continue;
-            // level 0 is the trigger sipms (9,10,11), do not output it
-            if (name == "levelCurve0" || name.BeginsWith("levelCurve0File"))
-                continue;
             TClass *cl = gROOT->GetClass(key->GetClassName());
             if (!cl || !cl->InheritsFrom("TH1"))
                 continue;
 
             TH1 *h = (TH1 *)key->ReadObj();
             // drop the File<i> suffix (the directory identifies the file) and
-            // rename levelCurve1/2/3 -> layer_top/middle/bottom
+            // rename levelCurve0/1/2/3 -> layer_trig/top/middle/bottom
+            // (level 0 is the trigger sipms 9,10,11)
             TString newName = name;
             Ssiz_t iFile = newName.Index("File");
             if (iFile != kNPOS)
                 newName.Remove(iFile);
-            if (newName == "levelCurve1")
+            if (newName == "levelCurve0")
+                newName = "layer_trig";
+            else if (newName == "levelCurve1")
                 newName = "layer_top";
             else if (newName == "levelCurve2")
                 newName = "layer_middle";
