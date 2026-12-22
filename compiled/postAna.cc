@@ -376,7 +376,7 @@ int passEventCuts(Long64_t entry)
 
   // go to hGammaPeak
   // if (triggerSum > overlapEventCut)
-  if (trigHitSum > overlapEventCut)
+  if (trigHitSum < overlapEventCut)
     passBit |= GAMMA;
 
   // normalize qHitFraction to trigSum was a bug in previous version of code
