@@ -23,6 +23,10 @@ std::vector<TH1D *> hLightCurveFail;
 std::vector<TH1D *> hEvHitChanPass;
 std::vector<TH1D *> hEvHitChanFail;
 
+int totalEntries = 0;
+int passEntries = 0;
+int failEntries = 0;
+
 void plotNtHitStart(Long64_t maxEntries = -1,
                     TString fileName = "/Users/mgold/bacon2Data/compiled/post-04_16_2026-04_16_2026-10281297.root")
 {
@@ -90,10 +94,16 @@ void plotNtHitStart(Long64_t maxEntries = -1,
     hLightCurvePass.push_back(new TH1D(Form("LightCurveChanPass%i", i), Form("LightCurveChanPass%i", i), MAXSAMPLES, 0, MAXSAMPLES));
     hLightCurvePass.back()->GetXaxis()->SetTitle("time [ns]");
     hLightCurvePass.back()->GetYaxis()->SetTitle("number of photons/2ns");
+    hLightCurvePass.back()->Sumw2();
+    hLightCurvePass.back()->SetOption("hist"); // default draw without error bars
+    hLightCurvePass.back()->SetLineColor(kRed);
     // normalized to SPE
     hLightCurveFail.push_back(new TH1D(Form("LightCurveChanFail%i", i), Form("LightCurveChanFail%i", i), MAXSAMPLES, 0, MAXSAMPLES));
     hLightCurveFail.back()->GetXaxis()->SetTitle("time [ns]");
     hLightCurveFail.back()->GetYaxis()->SetTitle("number of photons/2ns");
+    hLightCurveFail.back()->Sumw2();
+    hLightCurveFail.back()->SetOption("hist"); // default draw without error bars
+    hLightCurveFail.back()->SetLineColor(kBlue);
   }
   // qpeak summed over the hits of one channel in each event
   TDirectory *sumDir = fout->mkdir("sumCurves");
@@ -102,6 +112,8 @@ void plotNtHitStart(Long64_t maxEntries = -1,
   {
     hEvHitChanPass.push_back(new TH1D(Form("evHitChanPass%i", i), Form("event qpeak sum chan %i pass;qpeak sum;events", i), 1000, 0., 120.));
     hEvHitChanFail.push_back(new TH1D(Form("evHitChanFail%i", i), Form("event qpeak sum chan %i fail;qpeak sum;events", i), 1000, 0., 120.));
+    hEvHitChanPass.back()->SetLineColor(kRed);
+    hEvHitChanFail.back()->SetLineColor(kBlue);
   }
 
   fout->cd();
@@ -118,15 +130,54 @@ void plotNtHitStart(Long64_t maxEntries = -1,
   TH1D *hChanFail[NCHAN];
   TH1D *hChanPass[NCHAN];
   for (int i = 0; i < NCHAN; ++i)
+  {
     hChanFail[i] = new TH1D(Form("qpeakChanFail%i", i), Form("qpeak channel %i fail;qpeak;hits", i), 1000, qmin, qmax);
+    hChanFail[i]->SetLineColor(kBlue);
+  }
   for (int i = 0; i < NCHAN; ++i)
+  {
     hChanPass[i] = new TH1D(Form("qpeakChanPass%i", i), Form("qpeak channel %i pass;qpeak;hits", i), 1000, qmin, qmax);
+    hChanPass[i]->SetLineColor(kRed);
+  }
 
   // qpeak summed over all hits in each event; passBit is the same for every hit in an event
+  TH1D *hLightCurveNonTrigPass = new TH1D(Form("lightCurveNonTrigPass"), Form("light curve non-trig pass;sample;amplitude"), MAXSAMPLES, 0, MAXSAMPLES);
+  hLightCurveNonTrigPass->GetXaxis()->SetTitle("time [ns]");
+  hLightCurveNonTrigPass->GetYaxis()->SetTitle("number of photons/2ns");
+  hLightCurveNonTrigPass->Sumw2();
+  hLightCurveNonTrigPass->SetOption("hist"); // default draw without error bars
+  hLightCurveNonTrigPass->SetLineColor(kRed);
+
+  TH1D *hLightCurveTrigPass = new TH1D(Form("lightCurveTrigPass"), Form("light curve trig pass;sample;amplitude"), MAXSAMPLES, 0, MAXSAMPLES);
+  hLightCurveTrigPass->GetXaxis()->SetTitle("time [ns]");
+  hLightCurveTrigPass->GetYaxis()->SetTitle("number of photons/2ns");
+  hLightCurveTrigPass->Sumw2();
+  hLightCurveTrigPass->SetOption("hist"); // default draw without error bars
+  hLightCurveTrigPass->SetLineColor(kRed);
+
+  // qpeak summed over all hits in each event; passBit is the same for every hit in an event
+  TH1D *hLightCurveNonTrigFail = new TH1D(Form("lightCurveNonTrigFail"), Form("light curve non-trig fail;sample;amplitude"), MAXSAMPLES, 0, MAXSAMPLES);
+  hLightCurveNonTrigFail->GetXaxis()->SetTitle("time [ns]");
+  hLightCurveNonTrigFail->GetYaxis()->SetTitle("number of photons/2ns");
+  hLightCurveNonTrigFail->Sumw2();
+  hLightCurveNonTrigFail->SetOption("hist"); // default draw without error bars
+  hLightCurveNonTrigFail->SetLineColor(kBlue);
+
+  TH1D *hLightCurveTrigFail = new TH1D(Form("lightCurveTrigFail"), Form("light curve trig fail;sample;amplitude"), MAXSAMPLES, 0, MAXSAMPLES);
+  hLightCurveTrigFail->GetXaxis()->SetTitle("time [ns]");
+  hLightCurveTrigFail->GetYaxis()->SetTitle("number of photons/2ns");
+  hLightCurveTrigFail->Sumw2();
+  hLightCurveTrigFail->SetOption("hist"); // default draw without error bars
+  hLightCurveTrigFail->SetLineColor(kBlue);
+
   TH1D *hEvNonTrigPass = new TH1D("evQpeakNonTrigPass", "event qpeak sum chan 0-8 pass;qpeak sum;events", 1000, 0., 120.);
   TH1D *hEvNonTrigFail = new TH1D("evQpeakNonTrigFail", "event qpeak sum chan 0-8 fail;qpeak sum;events", 1000, 0., 120.);
   TH1D *hEvTrigPass = new TH1D("evQpeakTrigPass", "event qpeak sum trig chan 9-11 pass;qpeak sum;events", 1000, 0., 120.);
   TH1D *hEvTrigFail = new TH1D("evQpeakTrigFail", "event qpeak sum trig chan 9-11 fail;qpeak sum;events", 1000, 0., 120.);
+  hEvNonTrigPass->SetLineColor(kRed);
+  hEvTrigPass->SetLineColor(kRed);
+  hEvNonTrigFail->SetLineColor(kBlue);
+  hEvTrigFail->SetLineColor(kBlue);
 
   // same sums for all events, pass and fail; same binning so they can be superimposed
   TH1D *hQTrigSum = new TH1D("qTrigSum", "event qpeak sum trig chan 9-11;qTrigSum;events", 1000, 0., 120.);
@@ -176,6 +227,7 @@ void plotNtHitStart(Long64_t maxEntries = -1,
   if (maxEntries >= 0 && maxEntries < nentries)
     nentries = maxEntries;
   std::cout << "looping over " << nentries << " of " << nt->GetEntries() << " entries" << std::endl;
+  // maxEntries = min(maxEntries, Long64_t(10260270)); // repeating entries in the ntuple, so don't read them twice
 
   Long64_t badChan = 0;
   int newEvent = -1;
@@ -198,6 +250,9 @@ void plotNtHitStart(Long64_t maxEntries = -1,
       // printf("entry %lld event %i \n", entry, nevCurrent);
     }
     // printf("%f %f %f\n", qpeak, qsum, startTme);
+    /* min cut on qpeak */
+    if (qpeak < 0.5)
+      continue;
     hPeakAll->Fill(qpeak);
     hSumAll->Fill(qsum);
     if (!(int(passBit) & failMask))
@@ -230,16 +285,25 @@ void plotNtHitStart(Long64_t maxEntries = -1,
     if (istartTme < 0 || istartTme >= MAXSAMPLES)
       istartTme = istartTme < 0 ? -1 : MAXSAMPLES; // under/overflow bin
     if (evPass)
-      hLightCurvePass[ic]
-          ->SetBinContent(istartTme + 1, hLightCurvePass[ic]->GetBinContent(istartTme + 1) + qpeak);
-    else
-      hLightCurveFail[ic]
-          ->SetBinContent(istartTme + 1, hLightCurveFail[ic]->GetBinContent(istartTme + 1) + qpeak);
-    if (evPass)
+    {
+      if (ic >= 9 && ic <= 11)
+        hLightCurveTrigPass->Fill(istartTme, qpeak); // weighted fill so Sumw2 tracks errors
+      else
+        hLightCurveNonTrigPass->Fill(istartTme, qpeak); //
+      hLightCurvePass[ic]->Fill(istartTme, qpeak);      // weighted fill so Sumw2 tracks errors
       hChanPass[ic]->Fill(qpeak);
+    }
     else
+    {
+      if (ic >= 9 && ic <= 11)
+        hLightCurveTrigFail->Fill(istartTme, qpeak); // weighted fill so Sumw2 tracks errors
+      else
+        hLightCurveNonTrigFail->Fill(istartTme, qpeak); //
+      hLightCurveFail[ic]->Fill(istartTme, qpeak);      // weighted fill so Sumw2 tracks errors
       hChanFail[ic]->Fill(qpeak);
-  }
+    }
+  } // end loop over hits
+
   if (nevCurrent >= 0)
     endEvent(); // last event
   printf(" %lld events, %lld pass\n", nEvents, nPass);
@@ -252,6 +316,49 @@ void plotNtHitStart(Long64_t maxEntries = -1,
          hPeakAll->GetBinContent(0), hPeakAll->GetBinContent(nbins + 1));
   if (badChan > 0)
     printf(" %lld hits outside channels 0-%i\n", badChan, NCHAN - 1);
+
+  // integrals by channel of qpeak pass/fail histograms (in-range bins only), raw counts before normalization
+  printf(" qpeak integrals by channel\n");
+  printf(" chan        pass        fail   pass/(p+f)\n");
+  double sumPass = 0, sumFail = 0;
+  for (int i = 0; i < NCHAN; ++i)
+  {
+    double iPass = hChanPass[i]->Integral();
+    double iFail = hChanFail[i]->Integral();
+    sumPass += iPass;
+    sumFail += iFail;
+    printf(" %4i %11.0f %11.0f %12.4f\n", i, iPass, iFail, iPass + iFail > 0 ? iPass / (iPass + iFail) : 0.);
+  }
+  printf("  all %11.0f %11.0f %12.4f\n", sumPass, sumFail, sumPass + sumFail > 0 ? sumPass / (sumPass + sumFail) : 0.);
+
+  // normalize every pass histogram to the number of passing events and every fail histogram to the number of failing events
+  Long64_t nFail = nEvents - nPass;
+  double passScale = nPass > 0 ? 1. / double(nPass) : 1.;
+  double failScale = nFail > 0 ? 1. / double(nFail) : 1.;
+  printf(" normalizing pass histograms by 1/%lld and fail histograms by 1/%lld\n", nPass, nFail);
+  std::vector<TH1 *> passHists = {hLightCurveNonTrigPass, hLightCurveTrigPass, hEvNonTrigPass, hEvTrigPass,
+                                  hQpeakPassVsTime, hQpeakVsQSumPass};
+  std::vector<TH1 *> failHists = {hLightCurveNonTrigFail, hLightCurveTrigFail, hEvNonTrigFail, hEvTrigFail,
+                                  hQpeakFailVsTime, hQpeakVsQSumFail};
+  for (int i = 0; i < NCHAN; ++i)
+  {
+    passHists.push_back(hLightCurvePass[i]);
+    passHists.push_back(hEvHitChanPass[i]);
+    passHists.push_back(hChanPass[i]);
+    failHists.push_back(hLightCurveFail[i]);
+    failHists.push_back(hEvHitChanFail[i]);
+    failHists.push_back(hChanFail[i]);
+  }
+  for (TH1 *h : passHists)
+  {
+    h->Scale(passScale);
+    h->GetYaxis()->SetTitle(TString(h->GetYaxis()->GetTitle()) + " per pass event");
+  }
+  for (TH1 *h : failHists)
+  {
+    h->Scale(failScale);
+    h->GetYaxis()->SetTitle(TString(h->GetYaxis()->GetTitle()) + " per fail event");
+  }
 
   gStyle->SetOptStat("emr");
   TString pdf = tag + "-qpeak.pdf";
@@ -271,12 +378,10 @@ void plotNtHitStart(Long64_t maxEntries = -1,
   cEvSum->cd(1);
   gPad->SetLogy();
   hEvNonTrigFail->Draw("hist");
-  hEvNonTrigPass->SetLineColor(kRed);
   hEvNonTrigPass->Draw("hist same");
   cEvSum->cd(2);
   gPad->SetLogy();
   hEvTrigFail->Draw("hist");
-  hEvTrigPass->SetLineColor(kRed);
   hEvTrigPass->Draw("hist same");
   cEvSum->Print(pdf);
 
@@ -316,9 +421,10 @@ void plotNtHitStart(Long64_t maxEntries = -1,
   hNonTrigPassCopy->SetTitle("event qpeak sums pass;qpeak sum;events");
   hNonTrigPassCopy->SetStats(0);
   hNonTrigPassCopy->SetMaximum(2. * TMath::Max(hNonTrigPassCopy->GetMaximum(), hTrigPassCopy->GetMaximum()));
-  hNonTrigPassCopy->SetLineColor(kBlue);
+  hNonTrigPassCopy->SetLineColor(kRed);
   hTrigPassCopy->SetStats(0);
-  hTrigPassCopy->SetLineColor(kOrange + 7);
+  hTrigPassCopy->SetLineColor(kRed);
+  hTrigPassCopy->SetLineStyle(kDashed); // trigger dashed to tell it from non-trigger
   TLegend *legEvPass = new TLegend(0.55, 0.75, 0.88, 0.88);
   legEvPass->SetBorderSize(0);
   legEvPass->AddEntry(hNonTrigPassCopy, "non-trigger pass (chan 0-8)", "l");
@@ -336,7 +442,8 @@ void plotNtHitStart(Long64_t maxEntries = -1,
   hNonTrigFailCopy->SetMaximum(2. * TMath::Max(hNonTrigFailCopy->GetMaximum(), hTrigFailCopy->GetMaximum()));
   hNonTrigFailCopy->SetLineColor(kBlue);
   hTrigFailCopy->SetStats(0);
-  hTrigFailCopy->SetLineColor(kOrange + 7);
+  hTrigFailCopy->SetLineColor(kBlue);
+  hTrigFailCopy->SetLineStyle(kDashed); // trigger dashed to tell it from non-trigger
   TLegend *legEvFail = new TLegend(0.55, 0.75, 0.88, 0.88);
   legEvFail->SetBorderSize(0);
   legEvFail->AddEntry(hNonTrigFailCopy, "non-trigger fail (chan 0-8)", "l");
@@ -351,11 +458,13 @@ void plotNtHitStart(Long64_t maxEntries = -1,
   hQTrigVsNonTrig->Draw("colz");
   cQTrigVsNonTrig->Print(pdf);
 
-  TCanvas *cTimePass = new TCanvas("qpeakPass1VsTimeCan", "qpeak vs time ", 900, 650);
+  TCanvas *cTimePass = new TCanvas("qpeakPass1VsTimeCan", "qpeak vs time Pass", 900, 650);
+  hQpeakPassVsTime->GetXaxis()->SetRangeUser(650, 1400); // ignore the first 650 samples (1.3 us) where the trigger is active
   hQpeakPassVsTime->Draw("colz");
   cTimePass->Print(pdf);
 
-  TCanvas *cTimeFail = new TCanvas("qpeakFail1VsTimeCan", "qpeak vs time ", 900, 650);
+  TCanvas *cTimeFail = new TCanvas("qpeakFail1VsTimeCan", "qpeak vs time Fail", 900, 650);
+  hQpeakFailVsTime->GetXaxis()->SetRangeUser(650, 1400); // ignore the first 650 samples (1.3 us) where the trigger is active
   hQpeakFailVsTime->Draw("colz");
   cTimeFail->Print(pdf);
 
@@ -382,10 +491,36 @@ void plotNtHitStart(Long64_t maxEntries = -1,
     cChan->cd(i + 1);
     gPad->SetLogy();
     hChanFail[i]->Draw("hist");
-    hChanPass[i]->SetLineColor(kRed);
     hChanPass[i]->Draw("hist same");
   }
   cChan->Print(pdf);
+
+  // summed light curves, non-trigger (chan 0-8) and trigger (chan 9-11): pass (red) superimposed on fail (blue)
+  TH1D *hLightSumFail[2] = {hLightCurveNonTrigFail, hLightCurveTrigFail};
+  TH1D *hLightSumPass[2] = {hLightCurveNonTrigPass, hLightCurveTrigPass};
+  const char *lightSumName[2] = {"NonTrig", "Trig"};
+  const char *lightSumLabel[2] = {"non-trigger (chan 0-8)", "trigger (chan 9-11)"};
+  for (int j = 0; j < 2; ++j)
+  {
+    TCanvas *cLightSum = new TCanvas(Form("lightCurve%sCan", lightSumName[j]),
+                                     Form("light curve %s (red = pass)", lightSumLabel[j]), 900, 650);
+    cLightSum->SetLogy();
+    TH1D *hFail = hLightSumFail[j];
+    TH1D *hPass = hLightSumPass[j];
+    hFail->SetTitle(Form("light curve %s;time [samples];number of photons/2ns per event", lightSumLabel[j]));
+    hFail->SetStats(0);
+    hPass->SetStats(0);
+    hFail->SetMaximum(2. * TMath::Max(hFail->GetMaximum(), hPass->GetMaximum()));
+    hFail->SetMinimum(0.5 * TMath::Min(hFail->GetMinimum(0), hPass->GetMinimum(0))); // log floor below smallest nonzero bin
+    hFail->Draw("hist");
+    hPass->Draw("hist same");
+    TLegend *legLightSum = new TLegend(0.65, 0.78, 0.88, 0.88);
+    legLightSum->SetBorderSize(0);
+    legLightSum->AddEntry(hPass, "pass", "l");
+    legLightSum->AddEntry(hFail, "fail", "l");
+    legLightSum->Draw();
+    cLightSum->Print(pdf);
+  }
 
   // light curves by channel: pass (red) superimposed on fail (blue), one canvas per channel
   for (int i = 0; i < NCHAN; ++i)
@@ -394,14 +529,12 @@ void plotNtHitStart(Long64_t maxEntries = -1,
     cLight->SetLogy();
     TH1D *hFail = hLightCurveFail[i];
     TH1D *hPass = hLightCurvePass[i];
-    hFail->SetTitle(Form("light curve chan %i;time [samples];number of photons/2ns", i));
+    hFail->SetTitle(Form("light curve chan %i;time [samples];number of photons/2ns per event", i));
     hFail->SetStats(0);
-    hFail->SetLineColor(kBlue);
     hPass->SetStats(0);
-    hPass->SetLineColor(kRed);
     double ymax = TMath::Max(hFail->GetMaximum(), hPass->GetMaximum());
     hFail->SetMaximum(2. * ymax);
-    hFail->SetMinimum(0.5);
+    hFail->SetMinimum(0.5 * TMath::Min(hFail->GetMinimum(0), hPass->GetMinimum(0))); // log floor below smallest nonzero bin
     hFail->Draw("hist");
     hPass->Draw("hist same");
     TLegend *legLight = new TLegend(0.65, 0.78, 0.88, 0.88);
