@@ -476,8 +476,11 @@ int passEventCuts(Long64_t entry)
     for (unsigned ihit = 0; ihit < detList[idet]->hits.size(); ++ihit)
     {
       TDetHit thit = detList[idet]->hits[ihit];
-      if (idet < 13) // Assuming you want to fill this histogram for the first 12 detectors
-        ntHitStart->Fill(entry, idet, thit.startTime, thit.qpeak / readGains->sipmPeakGain[idet], thit.qsum / readGains->sipmSumGain[idet], passBit);
+      if (idet < 13)
+      { // Assuming you want to fill this histogram for the first 12 detectors
+        int theHitTime = thit.firstBin + trigTimeByEvent[entry] - nominalTrigger;
+        ntHitStart->Fill(entry, idet, float(theHitTime), thit.qpeak / readGains->sipmPeakGain[idet], thit.qsum / readGains->sipmSumGain[idet], passBit);
+      }
     }
   }
   return passBit;
